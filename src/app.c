@@ -1,6 +1,7 @@
 #include "app.h"
 #include "core/args.h"
 #include "core/vfs.h"
+#include "input/input.h"
 #include "render/gl.h"
 #include "script/script.h"
 
@@ -57,6 +58,7 @@ static void register_api(void) {
         { "clear_color", l_clear_color }, { "read_pixel", l_read_pixel }, { NULL, NULL },
     };
     sb_script_register("gfx", gfx);
+    sb_input_register_api();
 }
 
 /* Calls main[name](args...) if it exists. Script errors are logged, never fatal. */
@@ -145,12 +147,15 @@ SDL_AppResult sb_app_init(int argc, char **argv) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "%s", err);
         return SDL_APP_FAILURE;
     }
+    /* the hidden headless window never has focus; tests still need gamepad events */
+    if (app.args.headless) SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     SDL_SetAppMetadata("Sonic Boom", "0.1.0", "io.github.makesgamessteve-hash.sonic_boom");
-    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_GAMEPAD)) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "SDL_Init: %s", SDL_GetError());
         return SDL_APP_FAILURE;
     }
     if (!sb_vfs_init(app.args.data_dir) || !create_window()) return SDL_APP_FAILURE;
+    sb_input_init(app.win);
     if (!sb_script_init(app.args.lua_coverage)) return SDL_APP_FAILURE;
     register_api();
 
@@ -187,6 +192,7 @@ SDL_AppResult sb_app_iterate(void) {
     if (app.test) step_test();
     SDL_GL_SwapWindow(app.win);
 
+    sb_input_end_frame();
     app.frame++;
     if (app.args.frames && app.frame >= app.args.frames && app.result == SDL_APP_CONTINUE)
         app.result = SDL_APP_SUCCESS;
@@ -195,12 +201,15 @@ SDL_AppResult sb_app_iterate(void) {
 
 SDL_AppResult sb_app_event(SDL_Event *ev) {
     if (ev->type == SDL_EVENT_QUIT) return SDL_APP_SUCCESS;
+    sb_input_event(ev);
+    if (sb_input_push_event(sb_script_L(), ev)) call_main("event", 1);
     return SDL_APP_CONTINUE;
 }
 
 void sb_app_quit(SDL_AppResult result) {
     if (sb_script_L()) call_main("quit", 0);
     sb_script_shutdown();
+    sb_input_shutdown();
     sb_vfs_shutdown();
     if (app.gl) SDL_GL_DestroyContext(app.gl);
     if (app.win) SDL_DestroyWindow(app.win);

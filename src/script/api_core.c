@@ -36,6 +36,11 @@ static int l_exists(lua_State *L) {
     return 1;
 }
 
+static int l_mtime(lua_State *L) {
+    lua_pushinteger(L, (lua_Integer)sb_vfs_mtime(luaL_checkstring(L, 1)));
+    return 1;
+}
+
 static int l_platform(lua_State *L) {
     lua_pushstring(L, SDL_GetPlatform());
     return 1;
@@ -51,6 +56,7 @@ void sb_api_core_register(void) {
         { "log", l_log },
         { "read", l_read },
         { "exists", l_exists },
+        { "mtime", l_mtime },
         { "platform", l_platform },
         { "time", l_time },
         { NULL, NULL },
