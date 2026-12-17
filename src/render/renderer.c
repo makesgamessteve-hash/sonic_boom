@@ -1,6 +1,7 @@
 #include "render/renderer.h"
 #include "render/gl.h"
 #include "render/shader.h"
+#include "render/particles.h"
 #include <SDL3/SDL.h>
 
 #define SHADOW_SIZE 1024
@@ -21,7 +22,9 @@ static struct {
     int lw, lh;                          /* current internal resolution */
     GLuint gbuf_fbo, albedo, normal, emissive, depth;
     GLuint ssao_fbo, ssao;
-    GLuint hdr_fbo, hdr, fwd_fbo;        /* fwd_fbo = hdr + scene depth, for forward passes that do not sample depth */
+    GLuint hdr_fbo, hdr;
+    GLuint fwd_fbo, fwd_depth;           /* hdr + a copy of the scene depth, so forward passes can sample R.depth */
+    GLuint part_vao, part_vbo;
     GLuint shadow_fbo, shadow;
     sb_mat4 viewproj, inv_viewproj, view_m, proj, shadow_vp;
     float reload_timer;
@@ -54,9 +57,9 @@ static GLuint make_fbo(int n, const GLuint *colors, GLuint depth) {
 
 static void free_targets(void) {
     GLuint fbos[] = { R.gbuf_fbo, R.ssao_fbo, R.hdr_fbo, R.fwd_fbo };
-    GLuint texs[] = { R.albedo, R.normal, R.emissive, R.depth, R.ssao, R.hdr };
+    GLuint texs[] = { R.albedo, R.normal, R.emissive, R.depth, R.ssao, R.hdr, R.fwd_depth };
     glDeleteFramebuffers(4, fbos);
-    glDeleteTextures(6, texs);
+    glDeleteTextures(7, texs);
     R.gbuf_fbo = R.ssao_fbo = R.hdr_fbo = R.fwd_fbo = 0;
     R.lw = R.lh = 0;
 }
@@ -73,17 +76,19 @@ static void make_targets(int w, int h) {
     R.gbuf_fbo = make_fbo(3, g, R.depth);
     R.ssao = make_tex(GL_RGBA8, w, h, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST);
     R.ssao_fbo = make_fbo(1, &R.ssao, 0);
-    R.hdr = make_tex(GL_RGBA16F, w, h, GL_RGBA, GL_HALF_FLOAT, GL_NEAREST);
+    R.hdr = make_tex(GL_RGBA16F, w, h, GL_RGBA, GL_HALF_FLOAT, GL_LINEAR);
     R.hdr_fbo = make_fbo(1, &R.hdr, 0);
     if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
         /* shortcut: no float render targets (old WebGL), fall back to LDR lighting with clipped highlights */
         SDL_LogWarn(SDL_LOG_CATEGORY_RENDER, "RGBA16F not renderable, using RGBA8");
         glDeleteFramebuffers(1, &R.hdr_fbo);
         glDeleteTextures(1, &R.hdr);
-        R.hdr = make_tex(GL_RGBA8, w, h, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST);
+        R.hdr = make_tex(GL_RGBA8, w, h, GL_RGBA, GL_UNSIGNED_BYTE, GL_LINEAR);
         R.hdr_fbo = make_fbo(1, &R.hdr, 0);
     }
-    R.fwd_fbo = make_fbo(1, &R.hdr, R.depth);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR); /* mipmaps feed the bloom */
+    R.fwd_depth = make_tex(GL_DEPTH_COMPONENT24, w, h, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, GL_NEAREST);
+    R.fwd_fbo = make_fbo(1, &R.hdr, R.fwd_depth);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
@@ -93,10 +98,23 @@ bool sb_renderer_init(void) {
         .cam_pos = { 0, 2, 8 }, .fov = 70.0f * 3.14159265f / 180.0f,
         .sun_dir = { 0.4f, 0.7f, 0.3f }, .sun_color = { 3.0f, 2.6f, 2.1f },
         .sky = { 0.35f, 0.5f, 0.8f }, .ground = { 0.18f, 0.14f, 0.1f },
-        .fog_color = { 0.5f, 0.55f, 0.65f }, .fog_density = 0.01f, .fog_height = 0.15f,
-        .low_height = 270, .dither = 0.6f, .exposure = 1.0f,
+        .fog_color = { 0.5f, 0.55f, 0.65f }, .fog_density = 0.01f, .fog_height = 0.15f, .fog_noise = 0.5f,
+        .water_color = { 0.05f, 0.25f, 0.3f }, .water_clarity = 2.0f,
+        .low_height = 270, .dither = 0.6f, .exposure = 1.0f, .bloom = 0.5f, .quality = 1,
     };
+    sb_particles_reset();
     glGenVertexArrays(1, &R.empty_vao);
+    glGenVertexArrays(1, &R.part_vao);
+    glBindVertexArray(R.part_vao);
+    glGenBuffers(1, &R.part_vbo);
+    glBindBuffer(GL_ARRAY_BUFFER, R.part_vbo);
+    glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(sizeof(float) * SB_PARTICLE_FLOATS * SB_MAX_PARTICLES), NULL, GL_DYNAMIC_DRAW);
+    for (GLuint a = 0; a < 3; a++) {
+        glEnableVertexAttribArray(a);
+        glVertexAttribPointer(a, 4, GL_FLOAT, GL_FALSE, sizeof(float) * SB_PARTICLE_FLOATS, (void *)(sizeof(float) * 4 * a));
+        glVertexAttribDivisor(a, 1);
+    }
+    glBindVertexArray(0);
     R.shadow = make_tex(GL_DEPTH_COMPONENT24, SHADOW_SIZE, SHADOW_SIZE, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
@@ -114,6 +132,8 @@ void sb_renderer_shutdown(void) {
     glDeleteFramebuffers(1, &R.shadow_fbo);
     glDeleteTextures(1, &R.shadow);
     glDeleteVertexArrays(1, &R.empty_vao);
+    glDeleteVertexArrays(1, &R.part_vao);
+    glDeleteBuffers(1, &R.part_vbo);
     sb_shader_shutdown();
     SDL_free(R.meshes);
     SDL_free(R.insts);
@@ -255,6 +275,38 @@ static void draw_scene(GLuint prog) {
     }
 }
 
+/* Sun, sky and point light uniforms shared by the lighting, fog and particle shaders. */
+static void u_lights(GLuint p) {
+    sb_view *v = &R.view;
+    u_mat(p, "u_inv_viewproj", R.inv_viewproj);
+    u_mat(p, "u_shadow_vp", R.shadow_vp);
+    u_tex(p, "u_shadow", 5, R.shadow);
+    u_vec3(p, "u_cam", v->cam_pos);
+    u_vec3(p, "u_sun_dir", sb_v3_norm(v->sun_dir));
+    u_vec3(p, "u_sun_col", v->sun_color);
+    u_vec3(p, "u_sky", v->sky);
+    u_vec3(p, "u_ground", v->ground);
+    glUniform4f(glGetUniformLocation(p, "u_fog"), v->fog_color[0], v->fog_color[1], v->fog_color[2], v->fog_density);
+    u_f(p, "u_fog_height", v->fog_height);
+    u_f(p, "u_time", v->time);
+    float lpos[SB_MAX_LIGHTS * 4], lcol[SB_MAX_LIGHTS * 4];
+    int n = 0;
+    for (int i = 0; i < SB_MAX_LIGHTS; i++) {
+        if (!R.lights[i].used) continue;
+        SDL_memcpy(&lpos[n * 4], R.lights[i].pos, sizeof(float) * 3);
+        lpos[n * 4 + 3] = R.lights[i].radius;
+        SDL_memcpy(&lcol[n * 4], R.lights[i].col, sizeof(float) * 3);
+        lcol[n * 4 + 3] = 0;
+        n++;
+    }
+    R.stats.lights = n;
+    glUniform1i(glGetUniformLocation(p, "u_nlights"), n);
+    if (n) {
+        glUniform4fv(glGetUniformLocation(p, "u_lpos"), n, lpos);
+        glUniform4fv(glGetUniformLocation(p, "u_lcol"), n, lcol);
+    }
+}
+
 static void fullscreen(void) {
     glBindVertexArray(R.empty_vao);
     glDrawArrays(GL_TRIANGLES, 0, 3);
@@ -282,10 +334,12 @@ static void setup_camera(void) {
     R.shadow_vp = sb_mat4_mul(lp, lv);
 }
 
-void sb_renderer_frame(int win_w, int win_h) {
+void sb_renderer_frame(int win_w, int win_h, float dt) {
     sb_view *v = &R.view;
     R.stats = (sb_render_stats){ 0 };
-    R.reload_timer += 1.0f / 60.0f;
+    v->time += dt;
+    sb_particles_update(dt);
+    R.reload_timer += dt;
     if (R.reload_timer > 1.0f) { R.reload_timer = 0; sb_shader_check_reload(); }
     if (win_w < 1 || win_h < 1) return;
     int lh = SDL_clamp(v->low_height, 90, 1080);
@@ -297,8 +351,9 @@ void sb_renderer_frame(int win_w, int win_h) {
 
     GLuint geom = sb_shader_get("geom", "geom"), shadow = sb_shader_get("geom", "shadow");
     GLuint ssao = sb_shader_get("fullscreen", "ssao"), light = sb_shader_get("fullscreen", "light");
-    GLuint post = sb_shader_get("fullscreen", "post");
-    if (!geom || !shadow || !ssao || !light || !post) {
+    GLuint post = sb_shader_get("fullscreen", "post"), fog = sb_shader_get("fullscreen", "fog");
+    GLuint water = sb_shader_get("water", "water"), part = sb_shader_get("particle", "particle");
+    if (!geom || !shadow || !ssao || !light || !post || !fog || !water || !part) {
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
         glViewport(0, 0, win_w, win_h);
         glClearColor(1, 0, 1, 1); /* magenta: a shader failed to build, see the log */
@@ -333,16 +388,21 @@ void sb_renderer_frame(int win_w, int win_h) {
     glDisable(GL_DEPTH_TEST);
     glDepthMask(GL_FALSE);
 
-    /* 3. ambient occlusion */
+    /* 3. ambient occlusion (skipped on low quality) */
     glBindFramebuffer(GL_FRAMEBUFFER, R.ssao_fbo);
-    glUseProgram(ssao);
-    u_tex(ssao, "u_depth", 0, R.depth);
-    u_tex(ssao, "u_normal", 1, R.normal);
-    u_mat(ssao, "u_viewproj", R.viewproj);
-    u_mat(ssao, "u_inv_viewproj", R.inv_viewproj);
-    fullscreen();
+    if (v->quality > 0) {
+        glUseProgram(ssao);
+        u_tex(ssao, "u_depth", 0, R.depth);
+        u_tex(ssao, "u_normal", 1, R.normal);
+        u_mat(ssao, "u_viewproj", R.viewproj);
+        u_mat(ssao, "u_inv_viewproj", R.inv_viewproj);
+        fullscreen();
+    } else {
+        glClearColor(1, 1, 1, 1);
+        glClear(GL_COLOR_BUFFER_BIT);
+    }
 
-    /* 4. lighting + fog into HDR */
+    /* 4. lighting into HDR */
     glBindFramebuffer(GL_FRAMEBUFFER, R.hdr_fbo);
     glUseProgram(light);
     u_tex(light, "u_albedo", 0, R.albedo);
@@ -350,42 +410,78 @@ void sb_renderer_frame(int win_w, int win_h) {
     u_tex(light, "u_emissive", 2, R.emissive);
     u_tex(light, "u_depth", 3, R.depth);
     u_tex(light, "u_ssao", 4, R.ssao);
-    u_tex(light, "u_shadow", 5, R.shadow);
-    u_mat(light, "u_inv_viewproj", R.inv_viewproj);
-    u_mat(light, "u_shadow_vp", R.shadow_vp);
-    u_vec3(light, "u_cam", v->cam_pos);
-    u_vec3(light, "u_sun_dir", sb_v3_norm(v->sun_dir));
-    u_vec3(light, "u_sun_col", v->sun_color);
-    u_vec3(light, "u_sky", v->sky);
-    u_vec3(light, "u_ground", v->ground);
-    glUniform4f(glGetUniformLocation(light, "u_fog"), v->fog_color[0], v->fog_color[1], v->fog_color[2], v->fog_density);
-    u_f(light, "u_fog_height", v->fog_height);
-    u_f(light, "u_time", v->time);
-    float lpos[SB_MAX_LIGHTS * 4], lcol[SB_MAX_LIGHTS * 4];
-    int n = 0;
-    for (int i = 0; i < SB_MAX_LIGHTS; i++) {
-        if (!R.lights[i].used) continue;
-        SDL_memcpy(&lpos[n * 4], R.lights[i].pos, sizeof(float) * 3);
-        lpos[n * 4 + 3] = R.lights[i].radius;
-        SDL_memcpy(&lcol[n * 4], R.lights[i].col, sizeof(float) * 3);
-        lcol[n * 4 + 3] = 0;
-        n++;
-    }
-    R.stats.lights = n;
-    glUniform1i(glGetUniformLocation(light, "u_nlights"), n);
-    if (n) {
-        glUniform4fv(glGetUniformLocation(light, "u_lpos"), n, lpos);
-        glUniform4fv(glGetUniformLocation(light, "u_lcol"), n, lcol);
-    }
+    u_lights(light);
     fullscreen();
 
-    /* 5. tonemap + upscale to the window with nearest filtering */
+    /* 5. water, depth-tested against a copy of the scene depth so it can read R.depth */
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, R.gbuf_fbo);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, R.fwd_fbo);
+    glBlitFramebuffer(0, 0, lw, lh, 0, 0, lw, lh, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+    glBindFramebuffer(GL_FRAMEBUFFER, R.fwd_fbo);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA); /* premultiplied alpha */
+    if (v->water) {
+        glEnable(GL_DEPTH_TEST);
+        glDepthMask(GL_TRUE);
+        glUseProgram(water);
+        u_lights(water);
+        u_tex(water, "u_depth", 3, R.depth);
+        u_mat(water, "u_viewproj", R.viewproj);
+        u_f(water, "u_level", v->water_level);
+        glUniform4f(glGetUniformLocation(water, "u_water"), v->water_color[0], v->water_color[1], v->water_color[2], v->water_clarity);
+        glUniform2f(glGetUniformLocation(water, "u_low"), (float)lw, (float)lh);
+        glBindVertexArray(R.empty_vao);
+        glDrawArrays(GL_TRIANGLES, 0, 6);
+        R.stats.draws++;
+    }
+
+    /* 6. volumetric fog up to the nearest surface, water included */
+    glBindFramebuffer(GL_FRAMEBUFFER, R.hdr_fbo);
+    glDisable(GL_DEPTH_TEST);
+    glDepthMask(GL_FALSE);
+    glBlendFunc(GL_ONE, GL_SRC_ALPHA);
+    glUseProgram(fog);
+    u_lights(fog);
+    u_tex(fog, "u_depth", 3, R.fwd_depth);
+    u_f(fog, "u_fog_noise", v->fog_noise);
+    glUniform1i(glGetUniformLocation(fog, "u_steps"), 6 << SDL_clamp(v->quality, 0, 2));
+    fullscreen();
+
+    /* 7. particles, back to front, soft where they meet the scene */
+    static float pdata[SB_MAX_PARTICLES * SB_PARTICLE_FLOATS];
+    sb_vec3 right = sb_v3(R.view_m.m[0], R.view_m.m[4], R.view_m.m[8]), up = sb_v3(R.view_m.m[1], R.view_m.m[5], R.view_m.m[9]);
+    int np = sb_particles_build(v->cam_pos, sb_v3_cross(up, right), pdata, SB_MAX_PARTICLES);
+    if (np) {
+        glBindFramebuffer(GL_FRAMEBUFFER, R.fwd_fbo);
+        glEnable(GL_DEPTH_TEST);
+        glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+        glUseProgram(part);
+        u_lights(part);
+        u_tex(part, "u_depth", 3, R.depth);
+        u_mat(part, "u_viewproj", R.viewproj);
+        u_vec3(part, "u_cam_right", right);
+        u_vec3(part, "u_cam_up", up);
+        glUniform2f(glGetUniformLocation(part, "u_low"), (float)lw, (float)lh);
+        glBindVertexArray(R.part_vao);
+        glBindBuffer(GL_ARRAY_BUFFER, R.part_vbo);
+        glBufferSubData(GL_ARRAY_BUFFER, 0, (GLsizeiptr)(sizeof(float) * SB_PARTICLE_FLOATS * (size_t)np), pdata);
+        glDrawArraysInstanced(GL_TRIANGLES, 0, 6, np);
+        glDisable(GL_DEPTH_TEST);
+        R.stats.draws++;
+        R.stats.particles = np;
+    }
+    glDisable(GL_BLEND);
+    glBindTexture(GL_TEXTURE_2D, R.hdr);
+    glGenerateMipmap(GL_TEXTURE_2D);
+
+    /* 8. bloom, tonemap, upscale to the window with nearest filtering */
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glViewport(0, 0, win_w, win_h);
     glUseProgram(post);
     u_tex(post, "u_hdr", 0, R.hdr);
     u_f(post, "u_dither", v->dither);
     u_f(post, "u_exposure", v->exposure);
+    u_f(post, "u_bloom", v->bloom);
     glUniform2f(glGetUniformLocation(post, "u_low"), (float)lw, (float)lh);
     fullscreen();
     glDepthMask(GL_TRUE);

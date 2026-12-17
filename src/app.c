@@ -190,7 +190,7 @@ SDL_AppResult sb_app_iterate(void) {
 
     int w, h;
     SDL_GetWindowSizeInPixels(app.win, &w, &h);
-    sb_renderer_frame(w, h);
+    sb_renderer_frame(w, h, (float)dt);
 
     if (app.test) step_test();
     app.frame++;

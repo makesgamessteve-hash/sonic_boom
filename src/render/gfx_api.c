@@ -1,6 +1,7 @@
 /* sb.gfx.*: Lua bindings for the renderer, voxel grids and the material palette. */
 #include "render/renderer.h"
 #include "render/shader.h"
+#include "render/particles.h"
 #include "render/gl.h"
 #include "script/script.h"
 #include <SDL3/SDL.h>
@@ -17,19 +18,22 @@ static float field(lua_State *L, int t, const char *k, float def) {
     return v;
 }
 
-/* Reads { x, y, z } (or { r, g, b }) from field k of table t, keeping def where missing. */
-static sb_vec3 field3(lua_State *L, int t, const char *k, sb_vec3 def) {
+/* Reads the array { a, b, ... } in field k of table t into v[0..n), keeping v where missing. */
+static void fieldn(lua_State *L, int t, const char *k, float *v, int n) {
     if (lua_getfield(L, t, k) == LUA_TTABLE) {
-        float v[3] = { def.x, def.y, def.z };
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < n; i++) {
             lua_geti(L, -1, i + 1);
             v[i] = (float)luaL_optnumber(L, -1, v[i]);
             lua_pop(L, 1);
         }
-        def = sb_v3(v[0], v[1], v[2]);
     }
     lua_pop(L, 1);
-    return def;
+}
+
+static sb_vec3 field3(lua_State *L, int t, const char *k, sb_vec3 def) {
+    float v[3] = { def.x, def.y, def.z };
+    fieldn(L, t, k, v, 3);
+    return sb_v3(v[0], v[1], v[2]);
 }
 
 /* camera{ pos = {x,y,z}, yaw, pitch, fov (degrees) } */
@@ -43,7 +47,7 @@ static int l_camera(lua_State *L) {
     return 0;
 }
 
-/* environment{ sun_dir, sun_color, sky, ground, fog_color, fog_density, fog_height, time } */
+/* environment{ sun_dir, sun_color, sky, ground, fog_color, fog_density, fog_height, fog_noise, water, time } */
 static int l_environment(lua_State *L) {
     luaL_checktype(L, 1, LUA_TTABLE);
     sb_view *v = sb_renderer_view();
@@ -51,21 +55,32 @@ static int l_environment(lua_State *L) {
     v->sun_color = field3(L, 1, "sun_color", v->sun_color);
     v->sky = field3(L, 1, "sky", v->sky);
     v->ground = field3(L, 1, "ground", v->ground);
-    sb_vec3 fc = field3(L, 1, "fog_color", sb_v3(v->fog_color[0], v->fog_color[1], v->fog_color[2]));
-    v->fog_color[0] = fc.x; v->fog_color[1] = fc.y; v->fog_color[2] = fc.z;
+    fieldn(L, 1, "fog_color", v->fog_color, 3);
     v->fog_density = field(L, 1, "fog_density", v->fog_density);
     v->fog_height = field(L, 1, "fog_height", v->fog_height);
+    v->fog_noise = field(L, 1, "fog_noise", v->fog_noise);
+    int w = lua_getfield(L, 1, "water"); /* water = false | { level, color = {r,g,b}, clarity } */
+    if (w == LUA_TBOOLEAN) v->water = lua_toboolean(L, -1);
+    if (w == LUA_TTABLE) {
+        v->water = true;
+        v->water_level = field(L, -1, "level", v->water_level);
+        fieldn(L, -1, "color", v->water_color, 3);
+        v->water_clarity = field(L, -1, "clarity", v->water_clarity);
+    }
+    lua_pop(L, 1);
     v->time = field(L, 1, "time", v->time);
     return 0;
 }
 
-/* settings{ height = 270, dither = 0.6, exposure = 1 } */
+/* settings{ height = 270, dither = 0.6, exposure = 1, bloom = 0.5, quality = 1 } */
 static int l_settings(lua_State *L) {
     luaL_checktype(L, 1, LUA_TTABLE);
     sb_view *v = sb_renderer_view();
     v->low_height = (int)field(L, 1, "height", (float)v->low_height);
     v->dither = field(L, 1, "dither", v->dither);
     v->exposure = field(L, 1, "exposure", v->exposure);
+    v->bloom = field(L, 1, "bloom", v->bloom);
+    v->quality = SDL_clamp((int)field(L, 1, "quality", (float)v->quality), 0, 2);
     return 0;
 }
 
@@ -203,12 +218,64 @@ static int l_light_set(lua_State *L) {
 
 static int l_light_free(lua_State *L) { sb_renderer_light_free((int)luaL_checkinteger(L, 1)); return 0; }
 
+/* --- particle emitters ----------------------------------------------------- */
+
+/* Applies the fields present in table t to emitter e. */
+static void emitter_fields(lua_State *L, int t, sb_emitter *e) {
+    fieldn(L, t, "pos", e->pos, 3);
+    fieldn(L, t, "spread", e->spread, 3);
+    fieldn(L, t, "vel", e->vel, 3);
+    fieldn(L, t, "accel", e->accel, 3);
+    fieldn(L, t, "color0", e->color0, 4);
+    fieldn(L, t, "color1", e->color1, 4);
+    float size[2] = { e->size0, e->size1 };
+    fieldn(L, t, "size", size, 2);
+    e->size0 = size[0];
+    e->size1 = size[1];
+    e->vel_spread = field(L, t, "vel_spread", e->vel_spread);
+    e->drag = field(L, t, "drag", e->drag);
+    e->turbulence = field(L, t, "turbulence", e->turbulence);
+    e->rate = field(L, t, "rate", e->rate);
+    e->life = field(L, t, "life", e->life);
+    e->life_spread = field(L, t, "life_spread", e->life_spread);
+    e->emissive = field(L, t, "emissive", e->emissive);
+    if (lua_getfield(L, t, "active") != LUA_TNIL) e->active = lua_toboolean(L, -1);
+    lua_pop(L, 1);
+}
+
+/* emitter{ pos, spread, vel, vel_spread, accel, drag, turbulence, rate, life, life_spread,
+            size = {start, end}, color0 = {r,g,b,a}, color1, emissive, active } -> id */
+static int l_emitter(lua_State *L) {
+    luaL_checktype(L, 1, LUA_TTABLE);
+    int id = sb_particles_emitter();
+    if (!id) return luaL_error(L, "too many emitters (max %d)", SB_MAX_EMITTERS);
+    emitter_fields(L, 1, sb_particles_get(id));
+    lua_pushinteger(L, id);
+    return 1;
+}
+
+static int l_emitter_set(lua_State *L) {
+    sb_emitter *e = sb_particles_get((int)luaL_checkinteger(L, 1));
+    luaL_checktype(L, 2, LUA_TTABLE);
+    if (e) emitter_fields(L, 2, e);
+    lua_pushboolean(L, e != NULL);
+    return 1;
+}
+
+static int l_emitter_free(lua_State *L) { sb_particles_free((int)luaL_checkinteger(L, 1)); return 0; }
+
+static int l_burst(lua_State *L) {
+    sb_particles_burst((int)luaL_checkinteger(L, 1), (int)luaL_checkinteger(L, 2));
+    return 0;
+}
+
 static int l_stats(lua_State *L) {
     sb_render_stats s = sb_renderer_stats();
     lua_createtable(L, 0, 5);
     lua_pushinteger(L, s.draws); lua_setfield(L, -2, "draws");
     lua_pushinteger(L, s.triangles); lua_setfield(L, -2, "triangles");
     lua_pushinteger(L, s.lights); lua_setfield(L, -2, "lights");
+    lua_pushinteger(L, s.particles); lua_setfield(L, -2, "particles");
     lua_pushinteger(L, s.width); lua_setfield(L, -2, "width");
     lua_pushinteger(L, s.height); lua_setfield(L, -2, "height");
     return 1;
@@ -268,7 +335,8 @@ void sb_renderer_register_api(void) {
         { "mesh_voxels", l_mesh_voxels }, { "mesh_box", l_mesh_box }, { "mesh_free", l_mesh_free },
         { "instance", l_instance }, { "place", l_place }, { "tint", l_tint }, { "show", l_show },
         { "remove", l_remove }, { "light", l_light }, { "light_set", l_light_set }, { "light_free", l_light_free },
-        { "stats", l_stats }, { "ray", l_ray }, { NULL, NULL },
+        { "emitter", l_emitter }, { "emitter_set", l_emitter_set }, { "emitter_free", l_emitter_free },
+        { "burst", l_burst }, { "stats", l_stats }, { "ray", l_ray }, { NULL, NULL },
     };
     sb_script_register("gfx", funcs);
     for (int i = 0; i < MAX_GRIDS; i++) {

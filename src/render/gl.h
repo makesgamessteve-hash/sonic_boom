@@ -75,6 +75,7 @@
     X(void, glTexSubImage2D, (GLenum, GLint, GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, const void *)) \
     X(void, glTexParameteri, (GLenum, GLenum, GLint)) \
     X(void, glActiveTexture, (GLenum)) \
+    X(void, glGenerateMipmap, (GLenum)) \
     X(void, glDeleteTextures, (GLsizei, const GLuint *)) \
     X(void, glGenFramebuffers, (GLsizei, GLuint *)) \
     X(void, glBindFramebuffer, (GLenum, GLuint)) \
@@ -92,6 +93,7 @@ SB_GL_FUNCS(SB_GL_DECLARE)
 #undef SB_GL_DECLARE
 
 #define glClear sb_glClear
+#define glGenerateMipmap sb_glGenerateMipmap
 #define glClearColor sb_glClearColor
 #define glViewport sb_glViewport
 #define glScissor sb_glScissor

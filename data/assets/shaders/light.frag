@@ -1,4 +1,5 @@
-// Deferred lighting: sun with soft shadows, sky/ground ambient, point lights, emissive, height fog, sky.
+// Deferred lighting: sun with soft shadows, sky/ground ambient, point lights, emissive, sky.
+// Fog is added afterwards by fog.frag, so water and the sky get the same fog as geometry.
 in vec2 v_uv;
 uniform sampler2D u_albedo;
 uniform sampler2D u_normal;
@@ -14,23 +15,33 @@ uniform vec3 u_sun_col;
 uniform vec3 u_sky;
 uniform vec3 u_ground;
 uniform vec4 u_fog;        // rgb color, a density
-uniform float u_fog_height;
 uniform float u_time;
 uniform int u_nlights;
 uniform vec4 u_lpos[32];   // xyz, radius
 uniform vec4 u_lcol[32];
 out vec4 o_color;
 
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+
+float noise(vec2 x) {
+  vec2 i = floor(x), f = fract(x);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
+
 vec3 sky(vec3 dir) {
   float h = dir.y;
-  vec3 c = mix(u_fog.rgb, u_sky, smoothstep(-0.05, 0.45, h));
+  vec3 haze = u_fog.rgb * (u_sky + u_sun_col * 0.15); // the fog's own lighting, as in fog.frag
+  vec3 c = mix(haze, u_sky, smoothstep(-0.05, 0.45, h));
   c = mix(c, u_ground * 0.5, smoothstep(0.0, -0.3, h));
   float sd = max(dot(dir, u_sun_dir), 0.0);
   c += u_sun_col * (pow(sd, 900.0) * 30.0 + pow(sd, 12.0) * 0.25);
-  // slow drifting cloud bands
-  float cl = sin(dir.x * 7.0 / max(h, 0.05) + u_time * 0.05) * sin(dir.z * 5.0 / max(h, 0.05) - u_time * 0.03);
-  c = mix(c, vec3(1.0) * (0.6 + 0.4 * sd), smoothstep(0.3, 0.9, cl) * smoothstep(0.02, 0.25, h) * 0.5);
-  return c;
+  // drifting clouds on a plane overhead: three octaves of value noise
+  vec2 uv = dir.xz / max(h, 0.05) * 1.5 + vec2(u_time * 0.01, u_time * 0.004);
+  float n = noise(uv) * 0.55 + noise(uv * 2.1) * 0.3 + noise(uv * 4.3) * 0.15;
+  float cover = smoothstep(0.5, 0.8, n) * smoothstep(0.02, 0.25, h);
+  vec3 cloud = u_sky * 0.8 + u_sun_col * (0.25 + 0.35 * pow(sd, 4.0));
+  return mix(c, cloud, cover * 0.8);
 }
 
 float shadow_at(vec3 p, vec3 n) {
@@ -79,12 +90,5 @@ void main() {
   }
 
   vec3 emissive = texture(u_emissive, v_uv).rgb * 8.0;
-  vec3 color = albedo * (light + ambient) + specular + pow(emissive, vec3(2.2));
-
-  // exponential height fog with sun in-scattering
-  float dist = length(p - u_cam);
-  float height = exp(-max(p.y, 0.0) * u_fog_height);
-  float f = 1.0 - exp(-u_fog.a * dist * height);
-  vec3 fog = u_fog.rgb + u_sun_col * pow(max(dot(view, u_sun_dir), 0.0), 8.0) * 0.3;
-  o_color = vec4(mix(color, fog, f), 1.0);
+  o_color = vec4(albedo * (light + ambient) + specular + pow(emissive, vec3(2.2)), 1.0);
 }

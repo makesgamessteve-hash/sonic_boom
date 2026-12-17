@@ -32,6 +32,7 @@ function M.update(dt)
   hot.update(dt)
   if sb.mtime(M.song_path) ~= song_mtime then M.load_song() end
   player.update()
+  world.update(dt)
   walker.update(dt)
 end
 

@@ -1,10 +1,11 @@
 -- Boots the real game headless and checks the first frames render the world.
 local T = require("test")
 
-T.test("game boots and renders the sky", function()
+T.test("game boots and renders the world, not the magenta error screen", function()
   T.frames(2)
   local r, g, b = sb.gfx.read_pixel(160, 4)
-  T.ok(b > r and b > 100, "sky at the top of the screen")
+  T.ok(r + g + b > 150, "bright sky at the top of the screen")
+  T.ok(not (r > 200 and g < 60 and b > 200), "not magenta")
   T.ok(sb.frame() >= 2)
   T.ok(sb.headless())
 end)

@@ -12,21 +12,24 @@ typedef struct {
     float yaw, pitch, fov;          /* radians */
     sb_vec3 sun_dir;                /* points towards the sun */
     sb_vec3 sun_color, sky, ground; /* linear HDR colors */
-    float fog_color[3], fog_density, fog_height;
-    float time;
+    float fog_color[3], fog_density, fog_height, fog_noise;
+    bool water;                     /* infinite water plane at water_level */
+    float water_level, water_color[3], water_clarity;
+    float time;                     /* seconds; advances by itself, scripts may set it */
     int low_height;                 /* internal resolution height; width follows the window aspect */
     float dither;                   /* 0..1 ordered dithering strength */
-    float exposure;
+    float exposure, bloom;
+    int quality;                    /* 0 low, 1 medium, 2 high: fog steps and ambient occlusion */
 } sb_view;
 
-typedef struct { int draws, triangles, lights, width, height; } sb_render_stats;
+typedef struct { int draws, triangles, lights, particles, width, height; } sb_render_stats;
 
 bool sb_renderer_init(void);
 void sb_renderer_shutdown(void);
 sb_view *sb_renderer_view(void);
 
-/* Renders the scene into the window's default framebuffer. */
-void sb_renderer_frame(int win_w, int win_h);
+/* Advances particles and time by dt, then renders the scene into the window's default framebuffer. */
+void sb_renderer_frame(int win_w, int win_h, float dt);
 sb_render_stats sb_renderer_stats(void);
 
 /* Scene objects; ids are > 0, 0 means failure. */

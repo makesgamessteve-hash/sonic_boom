@@ -22,6 +22,7 @@ end)
 
 T.test("sky above, ground below", function()
   sb.gfx.camera({ pos = { 0, 10, 30 }, yaw = 0, pitch = 0, fov = 70 })
+  sb.gfx.environment({ sun_color = { 0.5, 0.5, 0.5 }, sky = { 0.2, 0.4, 0.9 }, fog_density = 0 })
   walker.update = function() end -- keep the camera where the test put it
   T.frames(2)
   local _, r, _, b = lum(160, 5)
@@ -101,6 +102,47 @@ T.test("many instances grow the slot tables", function()
   for i = 1, 100 do ids[i] = sb.gfx.instance(box) end
   T.ok(ids[100] > 64)
   sb.gfx.mesh_free(box)
+end)
+
+T.test("water covers the sea and can be turned off", function()
+  sb.gfx.camera({ pos = { 0, 20, 120 }, yaw = 0, pitch = -1.2 })
+  sb.gfx.environment({ water = { level = 0.8, color = { 0, 0.2, 0.3 }, clarity = 1 } })
+  T.frames(1)
+  local _, r, g, b = lum(160, 90)
+  T.ok(b > r and g > r, "blue-green water below")
+  sb.gfx.environment({ water = false })
+  T.frames(1)
+  local _, r2, _, b2 = lum(160, 90)
+  T.ok(r2 ~= r or b2 ~= b, "no water: we see the ground color beneath the horizon")
+  sb.gfx.environment({ water = true })
+  sb.gfx.camera({ pos = { 0, -2, 120 }, pitch = 1.0 }) -- under water, looking up
+  T.frames(1)
+end)
+
+T.test("particle emitters", function()
+  local fx = require("world.effects")
+  sb.gfx.camera({ pos = { 0, 20, 60 }, yaw = math.pi, pitch = 0 }) -- facing +z, away from the furnace smoke
+  local e = fx.spawn("smoke", 0, 20, 65, { rate = 200, life = 0.5, life_spread = 0 })
+  T.frames(10)
+  T.ok(sb.gfx.stats().particles > 20)
+  T.ok(sb.gfx.emitter_set(e, { active = false, size = { 1, 2 } }))
+  sb.gfx.burst(e, 10)
+  sb.gfx.emitter_free(e)
+  T.eq(sb.gfx.emitter_set(e, {}), false)
+  T.errors(function() fx.spawn("lava", 0, 0, 0) end, "unknown effect lava")
+  local ids = {}
+  T.errors(function() for i = 1, 70 do ids[i] = sb.gfx.emitter({}) end end, "too many emitters")
+  for _, id in ipairs(ids) do sb.gfx.emitter_free(id) end
+  T.frames(40)
+  T.eq(sb.gfx.stats().particles, 0)
+end)
+
+T.test("quality tiers and bloom", function()
+  for q = 0, 2 do
+    sb.gfx.settings({ quality = q, bloom = q })
+    T.frames(1)
+  end
+  sb.gfx.settings({ quality = 1, bloom = 0.5 })
 end)
 
 T.test("picking rays", function()

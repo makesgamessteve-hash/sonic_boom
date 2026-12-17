@@ -1,10 +1,11 @@
-// Tonemapping (ACES fit), gamma, ordered dithering and vignette; the low-res image is
-// sampled with nearest filtering so its pixels stay crisp at any window size.
+// Bloom, tonemapping (ACES fit), gamma, ordered dithering and vignette; the low-res image is
+// read per texel so its pixels stay crisp at any window size, the bloom comes from its mipmaps.
 in vec2 v_uv;
 uniform sampler2D u_hdr;
 uniform vec2 u_low;
 uniform float u_dither;
 uniform float u_exposure;
+uniform float u_bloom;
 out vec4 o_color;
 
 vec3 aces(vec3 x) {
@@ -21,7 +22,10 @@ float bayer4(vec2 p) {
 
 void main() {
   vec2 px = floor(v_uv * u_low);
-  vec3 c = texture(u_hdr, (px + 0.5) / u_low).rgb * u_exposure;
+  vec3 c = texelFetch(u_hdr, ivec2(px), 0).rgb;
+  vec3 glow = vec3(0.0);
+  for (int i = 2; i <= 6; i++) glow += textureLod(u_hdr, (px + 0.5) / u_low, float(i)).rgb;
+  c = mix(c, glow / 5.0, u_bloom * 0.15) * u_exposure;
   c = pow(aces(c), vec3(1.0 / 2.2));
   vec2 q = v_uv - 0.5;
   c *= 1.0 - dot(q, q) * 0.6;
