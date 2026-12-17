@@ -1,0 +1,7 @@
+{
+  "name": "sonic-boom-web-tests",
+  "private": true,
+  "license": "MIT",
+  "scripts": { "test": "node smoke.js ../../build/web" },
+  "devDependencies": { "playwright": "^1.50.0" }
+}

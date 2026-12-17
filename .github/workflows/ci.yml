@@ -1,0 +1,125 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  EMSDK_VERSION: 7.0.5
+
+jobs:
+  linux:
+    name: Linux (tests + coverage + specs)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build xvfb libgl1-mesa-dri libgl-dev libegl-dev libgles-dev \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxtst-dev \
+            libxfixes-dev libxkbcommon-dev libasound2-dev libpulse-dev
+          pip install gcovr
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate OpenSpec
+        run: npx --yes @fission-ai/openspec@2.4.1 validate --all --strict
+      - name: Build (coverage)
+        run: cmake --preset coverage && cmake --build --preset coverage
+      - name: Test
+        run: cd build/coverage && xvfb-run -a ctest --output-on-failure
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+      - name: Coverage gate (95%)
+        run: python3 tools/coverage.py build/coverage --min 95
+      - name: Upload test artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-test-output
+          path: |
+            build/coverage/Testing/Temporary
+            build/coverage/c-coverage.txt
+            build/coverage/test-output
+
+  windows:
+    name: Windows (MSVC)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          cmake -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --config Release --parallel
+      - name: Unit tests
+        run: ctest --test-dir build -C Release -L nogl --output-on-failure
+
+  macos:
+    name: macOS
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          cmake -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel
+      - name: Unit tests
+        run: ctest --test-dir build -L nogl --output-on-failure
+
+  web:
+    name: Web (Emscripten + Playwright)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Emscripten
+        run: |
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$HOME/emsdk"
+          "$HOME/emsdk/emsdk" install "$EMSDK_VERSION"
+          "$HOME/emsdk/emsdk" activate "$EMSDK_VERSION"
+          sudo apt-get install -y ninja-build
+      - name: Build
+        run: |
+          source "$HOME/emsdk/emsdk_env.sh"
+          cmake --preset web && cmake --build --preset web
+      - name: Browser tests
+        run: |
+          cd tests/web
+          npm install
+          npx playwright install --with-deps chromium
+          node smoke.js ../../build/web
+      - name: Collect site
+        run: |
+          mkdir -p site
+          cp build/web/index.html build/web/index.js build/web/index.wasm site/
+          cp -r build/web/data site/data
+          touch site/.nojekyll
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: [linux, windows, macos, web]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
