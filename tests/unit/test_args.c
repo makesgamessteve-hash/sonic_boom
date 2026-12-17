@@ -13,9 +13,9 @@ UTEST(args, defaults) {
 
 UTEST(args, all_options) {
     sb_args a; char err[128]; bool ok;
-    PARSE("--headless", "--data", "d", "--run", "t.lua", "--lua-coverage", "c.info", "--frames", "5", "--size", "320x200");
+    PARSE("--headless", "--audio", "--data", "d", "--run", "t.lua", "--lua-coverage", "c.info", "--frames", "5", "--size", "320x200");
     ASSERT_TRUE(ok);
-    ASSERT_TRUE(a.headless); ASSERT_STREQ("d", a.data_dir); ASSERT_STREQ("t.lua", a.run_script);
+    ASSERT_TRUE(a.headless); ASSERT_TRUE(a.audio); ASSERT_STREQ("d", a.data_dir); ASSERT_STREQ("t.lua", a.run_script);
     ASSERT_STREQ("c.info", a.lua_coverage); ASSERT_EQ(5, a.frames);
     ASSERT_EQ(320, a.width); ASSERT_EQ(200, a.height);
 }

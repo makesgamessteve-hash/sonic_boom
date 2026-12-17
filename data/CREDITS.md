@@ -9,3 +9,5 @@ Unless listed otherwise, the contents of this `data/` folder are © Sonic Boom c
 | Asset | Author | License |
 |---|---|---|
 | `assets/fonts/font8x8.txt` | Daniel Hepper, based on IBM VGA fonts | Public domain |
+| `assets/sounds/rim.wav` | Sonic Boom contributors (synthesized) | CC BY 4.0 |
+| `songs/ember/` | Sonic Boom contributors | CC BY 4.0 |

@@ -13,6 +13,8 @@ bool sb_args_parse(sb_args *out, int argc, char **argv, char *err, int err_len) 
         const char *a = argv[i];
         if (SDL_strcmp(a, "--headless") == 0) {
             out->headless = true;
+        } else if (SDL_strcmp(a, "--audio") == 0) {
+            out->audio = true;
         } else if (SDL_strcmp(a, "--data") == 0) {
             if (!need_value(i, argc, a, err, err_len)) return false;
             out->data_dir = argv[++i];

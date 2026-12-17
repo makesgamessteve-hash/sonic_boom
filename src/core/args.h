@@ -7,7 +7,8 @@ typedef struct sb_args {
     const char *data_dir;      /* --data DIR: override the data folder */
     const char *run_script;    /* --run FILE: run a Lua script (tests) as a coroutine */
     const char *lua_coverage;  /* --lua-coverage FILE: write lcov of executed Lua lines */
-    bool headless;             /* --headless: hidden window, fixed dt, no audio device */
+    bool headless;
+    bool audio;                /* --audio: open the audio device even when headless */             /* --headless: hidden window, fixed dt, no audio device */
     int frames;                /* --frames N: quit after N frames (0 = run forever) */
     int width, height;         /* --size WxH: window size */
 } sb_args;

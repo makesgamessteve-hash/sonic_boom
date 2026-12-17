@@ -1,4 +1,5 @@
 #include "app.h"
+#include "audio/audio.h"
 #include "core/args.h"
 #include "core/vfs.h"
 #include "input/input.h"
@@ -59,6 +60,7 @@ static void register_api(void) {
     };
     sb_script_register("gfx", gfx);
     sb_input_register_api();
+    sb_audio_register_api();
 }
 
 /* Calls main[name](args...) if it exists. Script errors are logged, never fatal. */
@@ -156,6 +158,8 @@ SDL_AppResult sb_app_init(int argc, char **argv) {
     }
     if (!sb_vfs_init(app.args.data_dir) || !create_window()) return SDL_APP_FAILURE;
     sb_input_init(app.win);
+    /* headless runs render audio in lockstep with frames (see iterate) unless --audio forces a device */
+    sb_audio_init(!app.args.headless || app.args.audio);
     if (!sb_script_init(app.args.lua_coverage)) return SDL_APP_FAILURE;
     register_api();
 
@@ -180,6 +184,10 @@ SDL_AppResult sb_app_iterate(void) {
     app.last_ns = now;
     if (dt > 0.1) dt = 0.1; /* avoid huge steps after a stall (window drag, breakpoint) */
 
+    if (!sb_audio_has_device()) {
+        static float discard[2 * 4800];
+        sb_audio_render(discard, (int)(dt * SB_RATE));
+    }
     lua_pushnumber(sb_script_L(), dt);
     call_main("update", 1);
 
@@ -210,6 +218,7 @@ void sb_app_quit(SDL_AppResult result) {
     if (sb_script_L()) call_main("quit", 0);
     sb_script_shutdown();
     sb_input_shutdown();
+    sb_audio_shutdown();
     sb_vfs_shutdown();
     if (app.gl) SDL_GL_DestroyContext(app.gl);
     if (app.win) SDL_DestroyWindow(app.win);
