@@ -41,8 +41,11 @@ sb_expect_failure(fail_missing_test ${SB_DATA} --run ${CMAKE_CURRENT_SOURCE_DIR}
 sb_expect_failure(fail_main_not_table --data ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/notable)
 sb_expect_failure(fail_main_missing --data ${CMAKE_CURRENT_SOURCE_DIR}/fixtures)
 sb_expect_failure(fail_script_quit --data ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/quitter)
-add_test(NAME smoke_frames COMMAND sonic_boom --headless --size 64x64 ${SB_DATA} --frames 3)
-set_tests_properties(smoke_frames PROPERTIES LABELS gl)
+add_test(NAME smoke_frames COMMAND sonic_boom --headless --size 64x64 ${SB_DATA} --frames 3
+  --screenshot ${CMAKE_BINARY_DIR}/smoke.png)
+add_test(NAME smoke_no_shaders COMMAND sonic_boom --headless --size 64x64
+  --data ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/bare --frames 3)
+set_tests_properties(smoke_frames smoke_no_shaders PROPERTIES LABELS gl)
 
 # Opens a real (dummy-driver) audio device in the game loop.
 add_test(NAME smoke_audio_device COMMAND sonic_boom --headless --audio --size 64x64 ${SB_DATA} --frames 30)

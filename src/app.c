@@ -4,6 +4,7 @@
 #include "core/vfs.h"
 #include "input/input.h"
 #include "render/gl.h"
+#include "render/renderer.h"
 #include "script/script.h"
 
 void sb_api_core_register(void);
@@ -17,7 +18,6 @@ static struct {
     int test_ref;
     int frame;
     Uint64 last_ns;
-    float clear[3];
     SDL_AppResult result;    /* SDL_APP_CONTINUE until something asks to stop */
 } app;
 
@@ -36,15 +36,12 @@ static int l_frame(lua_State *L) {
     return 1;
 }
 
-static int l_clear_color(lua_State *L) {
-    for (int i = 0; i < 3; i++) app.clear[i] = (float)luaL_checknumber(L, i + 1);
-    return 0;
-}
-
 static int l_read_pixel(lua_State *L) {
     int x = (int)luaL_checkinteger(L, 1), y = (int)luaL_checkinteger(L, 2);
     unsigned char px[4] = { 0 };
-    glReadPixels(x, y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, px);
+    int w, h;
+    SDL_GetWindowSizeInPixels(app.win, &w, &h);
+    glReadPixels(x, h - 1 - y, 1, 1, /* top-left origin, like mouse coordinates */ GL_RGBA, GL_UNSIGNED_BYTE, px);
     for (int i = 0; i < 4; i++) lua_pushinteger(L, px[i]);
     return 4;
 }
@@ -55,10 +52,10 @@ static void register_api(void) {
         { "quit", l_quit }, { "headless", l_headless }, { "frame", l_frame }, { NULL, NULL },
     };
     sb_script_register(NULL, core);
-    static const luaL_Reg gfx[] = {
-        { "clear_color", l_clear_color }, { "read_pixel", l_read_pixel }, { NULL, NULL },
-    };
+    sb_renderer_register_api();
+    static const luaL_Reg gfx[] = { { "read_pixel", l_read_pixel }, { NULL, NULL } };
     sb_script_register("gfx", gfx);
+    if (app.args.run_script) sb_renderer_register_test_api();
     sb_input_register_api();
     sb_audio_register_api();
 }
@@ -135,7 +132,7 @@ static bool create_window(void) {
         return false;
     }
     SDL_GL_SetSwapInterval(app.args.headless ? 0 : 1);
-    if (!sb_gl_load()) return false;
+    if (!sb_gl_load() || !sb_renderer_init()) return false;
     SDL_Log("GL: %s | %s", (const char *)glGetString(GL_VERSION), (const char *)glGetString(GL_RENDERER));
     return true;
 }
@@ -193,17 +190,15 @@ SDL_AppResult sb_app_iterate(void) {
 
     int w, h;
     SDL_GetWindowSizeInPixels(app.win, &w, &h);
-    glViewport(0, 0, w, h);
-    glClearColor(app.clear[0], app.clear[1], app.clear[2], 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    sb_renderer_frame(w, h);
 
     if (app.test) step_test();
-    SDL_GL_SwapWindow(app.win);
-
-    sb_input_end_frame();
     app.frame++;
     if (app.args.frames && app.frame >= app.args.frames && app.result == SDL_APP_CONTINUE)
         app.result = SDL_APP_SUCCESS;
+    if (app.args.screenshot && app.result != SDL_APP_CONTINUE) sb_renderer_screenshot(app.args.screenshot);
+    SDL_GL_SwapWindow(app.win);
+    sb_input_end_frame();
     return app.result;
 }
 
@@ -217,6 +212,7 @@ SDL_AppResult sb_app_event(SDL_Event *ev) {
 void sb_app_quit(SDL_AppResult result) {
     if (sb_script_L()) call_main("quit", 0);
     sb_script_shutdown();
+    sb_renderer_shutdown();
     sb_input_shutdown();
     sb_audio_shutdown();
     sb_vfs_shutdown();

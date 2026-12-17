@@ -5,7 +5,7 @@
 
 #ifdef __EMSCRIPTEN__
 #include <GLES3/gl3.h>
-#define SB_GLSL_HEADER "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\n"
+#define SB_GLSL_HEADER "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\nprecision highp sampler2DShadow;\n"
 #else
 #include <SDL3/SDL_opengl.h>
 #ifndef APIENTRY
@@ -82,6 +82,7 @@
     X(GLenum, glCheckFramebufferStatus, (GLenum)) \
     X(void, glDeleteFramebuffers, (GLsizei, const GLuint *)) \
     X(void, glDrawBuffers, (GLsizei, const GLenum *)) \
+    X(void, glReadBuffer, (GLenum)) \
     X(void, glBlitFramebuffer, (GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLbitfield, GLenum))
 
 #define SB_GL_DECLARE(ret, name, params) \
@@ -157,6 +158,7 @@ SB_GL_FUNCS(SB_GL_DECLARE)
 #define glCheckFramebufferStatus sb_glCheckFramebufferStatus
 #define glDeleteFramebuffers sb_glDeleteFramebuffers
 #define glDrawBuffers sb_glDrawBuffers
+#define glReadBuffer sb_glReadBuffer
 #define glBlitFramebuffer sb_glBlitFramebuffer
 #endif /* !__EMSCRIPTEN__ */
 

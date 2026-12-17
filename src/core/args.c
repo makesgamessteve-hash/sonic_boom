@@ -24,6 +24,9 @@ bool sb_args_parse(sb_args *out, int argc, char **argv, char *err, int err_len) 
         } else if (SDL_strcmp(a, "--lua-coverage") == 0) {
             if (!need_value(i, argc, a, err, err_len)) return false;
             out->lua_coverage = argv[++i];
+        } else if (SDL_strcmp(a, "--screenshot") == 0) {
+            if (!need_value(i, argc, a, err, err_len)) return false;
+            out->screenshot = argv[++i];
         } else if (SDL_strcmp(a, "--frames") == 0) {
             if (!need_value(i, argc, a, err, err_len)) return false;
             out->frames = SDL_atoi(argv[++i]);

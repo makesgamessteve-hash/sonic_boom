@@ -27,6 +27,8 @@ async function boot(browser, name, contextOptions) {
   await page.goto(url);
   await page.waitForFunction(() => document.getElementById('status').style.display === 'none', null, { timeout: 30000 });
   await page.waitForTimeout(500);
+  // shader build failures are logged as errors (and draw magenta), so the log check below covers them
+  if (process.env.SB_SHOTS) await page.screenshot({ path: path.join(process.env.SB_SHOTS, name.replace(/ /g, '_') + '.png') });
   const started = logs.some((l) => l.includes('started on Emscripten'));
   const errors = logs.filter((l) => l.includes('PAGEERROR') || l.includes('ERROR'));
   console.log(`${started && !errors.length ? 'PASS' : 'FAIL'} ${name}`);

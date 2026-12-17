@@ -55,6 +55,10 @@ python3 tools/coverage.py build/coverage
 | `--lua-coverage FILE` | write Lua line coverage (lcov) |
 | `--frames N` | quit after N frames |
 | `--size WxH` | window size |
+| `--screenshot FILE` | save the last frame as PNG (with `--frames`) |
+
+## Controls
+Click into the window to look around with the mouse, Escape to release it. WASD or arrow keys walk, Shift runs, Space jumps. A gamepad works too (left stick walks, right stick looks, A jumps). Edit `data/scripts/game/input.lua` to change the bindings.
 
 ## License
 - Code: [MIT](LICENSE)

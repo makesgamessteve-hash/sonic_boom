@@ -1,12 +1,10 @@
--- Boots the real game headless and checks the first frames render the clear color.
+-- Boots the real game headless and checks the first frames render the world.
 local T = require("test")
 
-T.test("game boots and clears the screen", function()
+T.test("game boots and renders the sky", function()
   T.frames(2)
-  local r, g, b = sb.gfx.read_pixel(4, 4)
-  T.near(r, 13, 2, "red")   -- 0.05 * 255
-  T.near(g, 5, 2, "green")
-  T.near(b, 20, 2, "blue")
+  local r, g, b = sb.gfx.read_pixel(160, 4)
+  T.ok(b > r and b > 100, "sky at the top of the screen")
   T.ok(sb.frame() >= 2)
   T.ok(sb.headless())
 end)
