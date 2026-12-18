@@ -193,9 +193,12 @@ static int l_analysis(lua_State *L) {
     return 1;
 }
 
+/* events([cursor]) -> notes played since cursor (default: the shared cursor), new cursor */
 static int l_events(lua_State *L) {
     sb_note_log ev[SB_EVENT_LOG];
-    int n = sb_audio_events(&g_event_cursor, ev, SB_EVENT_LOG);
+    unsigned own = (unsigned)luaL_optinteger(L, 1, 0);
+    unsigned *cur = lua_isnoneornil(L, 1) ? &g_event_cursor : &own;
+    int n = sb_audio_events(cur, ev, SB_EVENT_LOG);
     lua_createtable(L, n, 0);
     for (int i = 0; i < n; i++) {
         lua_createtable(L, 0, 4);
@@ -205,7 +208,8 @@ static int l_events(lua_State *L) {
         lua_pushnumber(L, ev[i].beat); lua_setfield(L, -2, "beat");
         lua_rawseti(L, -2, i + 1);
     }
-    return 1;
+    lua_pushinteger(L, *cur);
+    return 2;
 }
 
 /* Renders seconds of audio offline (advancing the song) into <pref path>/exports/<name>.wav. */

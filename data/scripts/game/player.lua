@@ -1,6 +1,7 @@
 -- First-person walker: moves on the island surface and drives the camera.
 local input = require("game.input")
 local world = require("world.world")
+local boom = require("world.boom")
 
 local P = {
   pos = { 0, 0, 22 }, yaw = 0, pitch = -0.1, vy = 0,
@@ -24,7 +25,10 @@ function P.update(dt)
     P.pos[2], P.vy = ground, 0
     if input.held("jump") then P.vy = P.jump end
   end
-  sb.gfx.camera({ pos = { P.pos[1], P.pos[2] + P.eye, P.pos[3] }, yaw = P.yaw, pitch = P.pitch })
+  local shake = boom.shake * 0.15 -- metres / radians of jitter at full strength
+  local function jitter() return (math.random() * 2 - 1) * shake end
+  sb.gfx.camera({ pos = { P.pos[1] + jitter(), P.pos[2] + P.eye + jitter(), P.pos[3] + jitter() },
+    yaw = P.yaw + jitter() * 0.2, pitch = P.pitch + jitter() * 0.3 })
 end
 
 return P

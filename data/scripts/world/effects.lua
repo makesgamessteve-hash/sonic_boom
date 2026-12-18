@@ -17,6 +17,11 @@ E.presets = {
     vel = { 0, 3.5, 0 }, vel_spread = 1.6, accel = { 0, -9.8, 0 }, drag = 0.3,
     size = { 0.07, 0.03 }, color0 = { 1.0, 0.8, 0.4, 1 }, color1 = { 1.0, 0.3, 0.05, 0 }, emissive = 14,
   },
+  dust = {
+    rate = 0, life = 1.2, life_spread = 0.4, spread = { 0.8, 0, 0.8 },
+    vel = { 0, 1.2, 0 }, vel_spread = 2.5, accel = { 0, -1.5, 0 }, drag = 2,
+    size = { 0.3, 1.0 }, color0 = { 0.55, 0.48, 0.38, 0.5 }, color1 = { 0.6, 0.55, 0.5, 0 },
+  },
 }
 
 -- Starts a preset at (x, y, z); overrides replace preset fields. Returns the emitter id.

@@ -1,5 +1,7 @@
 -- "Ember" — the first Sonic Boom song. CC BY 4.0, Sonic Boom contributors.
 -- Edit anything here while the game runs: changes play from the next bar.
+-- A track's `at` places its machine and `look` picks scripts/visuals/<look>.lua. Each section
+-- uses the mood (sky, sun, fog) in scripts/world/moods.lua with its name, or the one in its `mood`.
 song {
   name = "Ember",
   bpm = 124,

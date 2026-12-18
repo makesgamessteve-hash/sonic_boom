@@ -24,6 +24,7 @@ T.test("sky above, ground below", function()
   sb.gfx.camera({ pos = { 0, 10, 30 }, yaw = 0, pitch = 0, fov = 70 })
   sb.gfx.environment({ sun_color = { 0.5, 0.5, 0.5 }, sky = { 0.2, 0.4, 0.9 }, fog_density = 0 })
   walker.update = function() end -- keep the camera where the test put it
+  require("world.conductor").update = function() end -- and the environment
   T.frames(2)
   local _, r, _, b = lum(160, 5)
   T.ok(b > r, "sky is blue")

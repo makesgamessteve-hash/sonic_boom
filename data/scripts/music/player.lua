@@ -37,6 +37,9 @@ function P.play(song, opts)
   P.update()
 end
 
+-- True when track plays in the current section (or no section is known yet).
+function P.plays(track) return not P.section or plays_in(track, P.section) end
+
 function P.on_section(fn) P.listeners[#P.listeners + 1] = fn end
 
 -- Called every frame; notifies listeners when the playing section changes.
