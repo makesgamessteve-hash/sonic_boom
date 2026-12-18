@@ -8,9 +8,14 @@ local walker = require("game.player")
 local editor = require("ui.editor")
 local menu = require("ui.menu")
 local hud = require("ui.hud")
+local grid = require("ui.grid")
+local widgets = require("ui.widgets")
+local touch = require("game.touch")
 
 local L = {
-  aim = nil,         -- machine under the crosshair
+  aim = nil,         -- machine under the crosshair, or the one tapped on a touch screen
+  tapped = nil,      -- name of the track whose machine was tapped
+  touch = touch,
   knob = 1,          -- selected knob of the aimed machine
   pending = nil,     -- { knob, value, wait } waiting to be written to the source
   commit_delay = 0.6, -- seconds a knob must rest before its value is written to the source
@@ -29,7 +34,10 @@ local L = {
 local main
 local error_seen
 
-function L.init(m) main = m end
+function L.init(m)
+  main = m
+  if sb.web.touch_screen then touch.enable() end
+end
 
 function L.say(msg)
   L.toast, L.toast_time = msg, 3
@@ -38,6 +46,7 @@ end
 
 function L.mode()
   if editor.is_open then return "edit" end
+  if grid.is_open then return "grid" end
   if menu.is_open then return "menu" end
   return "play"
 end
@@ -53,9 +62,10 @@ local function write(text, what)
   return true
 end
 
--- The machine nearest the view ray, within 1.5 m of it and L.reach metres away.
-function L.pick()
-  local dx, dy, dz = sb.gfx.ray()
+-- The machine nearest the view ray through pixel (x, y) (default: the centre), within 1.5 m of the
+-- ray and L.reach metres away.
+function L.pick(x, y)
+  local dx, dy, dz = sb.gfx.ray(x, y)
   local ox, oy, oz = walker.pos[1], walker.pos[2] + walker.eye, walker.pos[3]
   local best, best_t
   for _, m in ipairs(world.machines) do
@@ -74,16 +84,22 @@ function L.knobs()
   return t and song.knobs(player.song, t) or {}, t
 end
 
--- Turns the selected knob by steps of 1/50 of its range; the sound changes at once.
-function L.turn(steps)
+-- Sets knob i of the aimed machine (clamped to its range); the sound changes at once.
+function L.set(i, v)
   local list, t = L.knobs()
-  local k = list[L.knob]
+  local k = list[i]
   if not k then return end
-  local v = k.knob.value + steps * (k.knob.max - k.knob.min) / 50
+  L.knob = i
   v = math.max(k.knob.min, math.min(k.knob.max, v))
   k.knob.value = v
   sb.audio.param(t.id, k.param, v)
   L.pending = { knob = k.knob, wait = L.commit_delay }
+end
+
+-- Turns the selected knob by steps of 1/50 of its range.
+function L.turn(steps)
+  local k = L.knobs()[L.knob]
+  if k then L.set(L.knob, k.knob.value + steps * (k.knob.max - k.knob.min) / 50) end
 end
 
 function L.commit()
@@ -177,6 +193,12 @@ function L.song_menu()
   items[#items + 1] = { "Save as copy", function() L.new_song(src()) end }
   items[#items + 1] = { "Add section", L.add_section }
   items[#items + 1] = { "Export WAV", L.export }
+  if sb.web.available then
+    items[#items + 1] = { "Download song (zip)", function()
+      L.say(sb.web.export_song(main.song_path:match("songs/([^/]+)/")) and "downloading" or "cannot export")
+    end }
+    items[#items + 1] = { "Import song (zip or lua)", function() sb.web.import_song() end }
+  end
   if sb.modified(main.song_path) then items[#items + 1] = { "Revert to original", L.revert } end
   menu.open("Songs  (* = changed, kept in your user folder)", items)
 end
@@ -189,12 +211,63 @@ function L.build_menu()
   menu.open("Build a machine", items)
 end
 
+function L.code()
+  local line = L.aim and source.track_line(src(), L.aim.track.name)
+  sb.input.capture_mouse(false)
+  editor.open(main.song_path, line)
+  if touch.active then sb.web.keyboard(true) end
+end
+
+local function close_editor()
+  editor.close()
+  sb.web.keyboard(false)
+end
+
+-- Opens the step grid for the aimed track.
+function L.steps()
+  local t = L.aim and player.track(L.aim.track.name)
+  if t and not grid.open(t.name, t.pattern) then L.say("this pattern needs the code editor") end
+end
+
+local function set_pattern(p)
+  write(source.set_pattern(src(), grid.name, p), "find that pattern")
+end
+
+-- On-screen buttons for touch screens, per mode.
+local BAR = {
+  play = { { "code", function() L.code() end }, { "steps", function() L.steps() end },
+           { "build", function() L.build_menu() end }, { "songs", function() L.song_menu() end } },
+  edit = { { "save", function() editor.save(); main.load_song() end }, { "undo", function() editor.key({ key = "Z", ctrl = true }) end },
+           { "keys", function() sb.web.keyboard(true) end }, { "pg up", function() editor.key({ key = "PageUp" }) end },
+           { "pg dn", function() editor.key({ key = "PageDown" }) end }, { "close", close_editor } },
+  menu = { { "close", function() menu.close() end } },
+  grid = {},
+}
+
+local function draw_bar(mode)
+  local w, h = sb.gfx.screen()
+  local s = widgets.scale()
+  local items = BAR[mode]
+  local bw, bh = math.min(96 * s, w / math.max(1, #items)), 28 * s
+  for i, b in ipairs(items) do
+    widgets.button((i - 1) * bw + s, h - bh - s, bw - 2 * s, bh, b[1], b[2])
+  end
+end
+
+-- A tap that hit no button: picks a machine in play, moves the cursor in the editor, picks a menu item.
+function L.tap(px, py, mode)
+  if mode == "play" then
+    local m = L.pick(px, py)
+    L.tapped = m and m.track.name
+  elseif mode == "edit" then
+    editor.tap(px, py)
+  elseif mode == "menu" then
+    menu.tap(px, py)
+  end
+end
+
 local PLAY_KEYS = {
-  Tab = function()
-    local line = L.aim and source.track_line(src(), L.aim.track.name)
-    sb.input.capture_mouse(false)
-    editor.open(main.song_path, line)
-  end,
+  Tab = L.code,
   Q = function() L.knob = L.knob % math.max(1, #L.knobs()) + 1 end,
   B = function() sb.input.capture_mouse(false); L.build_menu() end,
   M = function() sb.input.capture_mouse(false); L.song_menu() end,
@@ -203,15 +276,21 @@ local PLAY_KEYS = {
 -- Returns true when the event was used here (main then ignores it).
 function L.event(e)
   local mode = L.mode()
+  local used, tx, ty = touch.event(e, mode == "play")
+  if tx then L.tap(tx, ty, mode) end
+  if used then return true end
   if mode == "edit" then
     if e.type == "text" then editor.insert(e.text) return true end
     if e.type == "key_down" then
-      editor.key(e)
+      if e.key == "Escape" then close_editor() else editor.key(e) end
       if editor.path == main.song_path and e.ctrl and e.key == "S" then main.load_song() end
     end
     return e.type ~= "mouse_down"
   elseif mode == "menu" then
     if e.type == "key_down" then menu.key(e) end
+    return true
+  elseif mode == "grid" then
+    if e.type == "key_down" and e.key == "Escape" then grid.close() end
     return true
   end
   if e.type == "key_down" and PLAY_KEYS[e.key] and not e.rep then
@@ -234,7 +313,14 @@ end
 function L.update(dt)
   local mode = L.mode()
   walker.frozen = mode ~= "play"
+  touch.update()
   local aim = L.pick()
+  if L.tapped then -- a tapped machine stays selected until another tap
+    aim = nil
+    for _, m in ipairs(world.machines) do
+      if m.track.name == L.tapped then aim = m end
+    end
+  end
   if aim ~= L.aim then L.aim, L.knob = aim, 1 end
   if mode == "play" then
     local wheel = select(4, sb.input.mouse())
@@ -244,6 +330,11 @@ function L.update(dt)
     L.pending.wait = L.pending.wait - dt
     if L.pending.wait <= 0 then L.commit() end
   end
+  local name = sb.web.imported()
+  if name then L.load("songs/" .. name .. "/song.lua") end
+  if mode == "edit" then
+    editor.type(sb.web.typed())
+  end
   if main.song_error ~= error_seen then
     error_seen = main.song_error
     world.show_error(error_seen and broken_track(error_seen))
@@ -252,9 +343,14 @@ function L.update(dt)
   if mode == "edit" then
     editor.draw(main.song_error)
   else
-    hud.draw(L, main.song_error)
+    if mode == "grid" then grid.draw(set_pattern) else hud.draw(L, main.song_error) end
     if mode == "menu" then menu.draw() end
   end
+  if touch.active then
+    draw_bar(mode)
+    touch.draw()
+  end
+  widgets.frame()
 end
 
 return L

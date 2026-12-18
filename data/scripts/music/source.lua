@@ -55,6 +55,28 @@ function S.track_line(src, name)
   end
 end
 
+-- Replaces the pattern string of track name. Returns the new source, or nil.
+function S.set_pattern(src, name, pattern)
+  local lines = S.lines(src)
+  local first = S.track_line(src, name)
+  for i = first or #lines + 1, #lines do
+    if i > first and lines[i]:match("^%S") and not lines[i]:match("^}") then break end
+    local new, n = lines[i]:gsub('(pattern%s*=%s*)"[^"]*"', function(head) return head .. '"' .. pattern .. '"' end, 1)
+    if n == 1 then
+      lines[i] = new
+      return S.join(lines)
+    end
+  end
+end
+
+-- A pattern of plain steps ("x ~ d4 ~", at most 16) as a list, or nil when it uses more notation.
+function S.steps(pattern)
+  if not pattern:match("^[%w#~%s]+$") then return nil end
+  local out = {}
+  for t in pattern:gmatch("%S+") do out[#out + 1] = t end
+  return #out > 0 and #out <= 16 and out or nil
+end
+
 -- Appends a new instrument and track; def = { name, preset, pattern, at = {x,y,z}, look, octave }.
 function S.add_track(src, def)
   local at = string.format("{ %s, 0, %s }", S.number(def.at[1]), S.number(def.at[3]))

@@ -1,4 +1,5 @@
--- Maps raw input (keyboard, mouse, gamepad) to game actions. Edit the bindings freely.
+-- Maps raw input (keyboard, mouse, gamepad, touch) to game actions. Edit the bindings freely.
+local touch = require("game.touch")
 local I = {
   bindings = {
     forward = { "W", "Up" }, back = { "S", "Down" }, left = { "A", "Left" }, right = { "D", "Right" },
@@ -27,6 +28,8 @@ end
 function I.move()
   local x = (I.held("right") and 1 or 0) - (I.held("left") and 1 or 0) + deadzone(sb.input.axis("leftx"))
   local y = (I.held("forward") and 1 or 0) - (I.held("back") and 1 or 0) - deadzone(sb.input.axis("lefty"))
+  local tx, ty = touch.move()
+  x, y = x + tx, y + ty
   local len = math.sqrt(x * x + y * y)
   if len > 1 then x, y = x / len, y / len end
   return x, y
@@ -37,7 +40,8 @@ function I.look(dt)
   local dx, dy = sb.input.mouse()
   local yaw = dx * I.mouse_sensitivity + deadzone(sb.input.axis("rightx")) * I.pad_look_speed * dt
   local pitch = -dy * I.mouse_sensitivity - deadzone(sb.input.axis("righty")) * I.pad_look_speed * dt
-  return yaw, pitch
+  local tyaw, tpitch = touch.turn()
+  return yaw + tyaw, pitch + tpitch
 end
 
 return I

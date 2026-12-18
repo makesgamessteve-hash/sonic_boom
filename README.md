@@ -71,6 +71,12 @@ Click into the window to look around with the mouse, Escape to release it. WASD 
 | B | build a machine in front of you |
 | M | songs: load, new, save as copy, add section, export WAV, revert |
 
+### Touch (phones and tablets)
+Left half of the screen: a movement stick. Right half: drag to look, tap a machine to select it. The buttons along the bottom open the code, the step grid (tap steps on and off; "finer" doubles the steps), the build palette and the song menu. Knobs of the selected machine are sliders. In the code view, tap to place the cursor and press "keys" (then tap once more) for the phone keyboard. Phones use a lighter graphics setting.
+
+### Saving on the web
+Songs you change in the browser are kept in the browser's storage (IndexedDB) and survive reloads. The song menu can download a song as a `.zip` and import a `.zip` or a single `.lua` file. Exported WAVs download.
+
 Your changes are saved in the user folder, never in `data/`, so "revert" brings back the original. You can also edit a song in any text editor: the game reloads it when the file changes. A song with an error keeps the last good version playing and marks the broken machine with black smoke.
 
 ## License

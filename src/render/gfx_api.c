@@ -320,7 +320,7 @@ static int l_stats(lua_State *L) {
 static int l_ray(lua_State *L) {
     SDL_Window *w = SDL_GL_GetCurrentWindow();
     int ww = 1, wh = 1;
-    SDL_GetWindowSize(w, &ww, &wh);
+    SDL_GetWindowSizeInPixels(w, &ww, &wh); /* same pixels as sb.gfx.screen and the overlay */
     sb_vec3 d = sb_renderer_ray((float)luaL_optnumber(L, 1, ww / 2.0), (float)luaL_optnumber(L, 2, wh / 2.0), ww, wh);
     lua_pushnumber(L, d.x);
     lua_pushnumber(L, d.y);

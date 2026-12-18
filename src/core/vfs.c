@@ -1,4 +1,5 @@
 #include "core/vfs.h"
+#include "core/web.h"
 #include <SDL3/SDL.h>
 
 static char *g_root, *g_user;
@@ -90,6 +91,7 @@ bool sb_vfs_write(const char *rel, const void *data, size_t len) {
     ok = ok && SDL_SaveFile(path, data, len);
     if (!ok) SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "cannot write %s: %s", path, SDL_GetError());
     SDL_free(path);
+    if (ok) sb_web_persist();
     return ok;
 }
 
@@ -98,6 +100,7 @@ bool sb_vfs_remove(const char *rel) {
     char *path = join(g_user, rel);
     bool ok = SDL_RemovePath(path);
     SDL_free(path);
+    if (ok) sb_web_persist();
     return ok;
 }
 

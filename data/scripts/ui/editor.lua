@@ -83,6 +83,16 @@ function E.insert(t)
   E.lines[E.row] = E.lines[E.row] .. after
 end
 
+-- Text from the phone keyboard, where "\b" is a backspace.
+function E.type(text)
+  local first = true
+  for part in ((text or "") .. "\b"):gmatch("(.-)\b") do
+    if not first then E.key({ key = "Backspace" }) end
+    first = false
+    if part ~= "" then E.insert(part) end
+  end
+end
+
 function E.save()
   local ok, err = sb.write(E.path, E.text())
   E.dirty = not ok
@@ -156,16 +166,26 @@ function E.key(e)
   return true
 end
 
+-- Moves the cursor to the character under pixel (px, py) (touch).
+function E.tap(px, py)
+  local l = E.layout
+  if not l then return end
+  E.row = E.top + math.floor((py - l.y) / l.lh)
+  E.col = math.floor((px - l.x) / l.ch) + 1
+  clamp()
+end
+
 -- Draws the editor; err is the current song error (its line is marked) or nil.
 function E.draw(err)
   local w, h = sb.gfx.screen()
-  local scale = math.max(1, math.floor(h / 360))
+  local scale = math.max(1, math.floor(math.min(w, h) / 360))
   local ch, lh = 8 * scale, 10 * scale
   local x0, y0 = ch, ch
   local cols = math.floor((w - 2 * x0) / ch) - 5
   E.page = math.max(1, math.floor((h - 2 * y0) / lh) - 4)
   if E.row < E.top then E.top = E.row end
   if E.row >= E.top + E.page then E.top = E.row - E.page + 1 end
+  E.layout = { x = x0 + 5 * ch, y = y0 + 2 * lh, ch = ch, lh = lh }
   local err_line = err and source.error_line(err)
   sb.gfx.rect(x0 / 2, y0 / 2, w - x0, h - y0, 0.02, 0.03, 0.05, 0.88)
   sb.gfx.text(x0, y0, E.path .. (E.dirty and " *" or "") .. "   Ctrl+S save  Ctrl+Z undo  Esc close", scale, 0.6, 0.7, 0.9)

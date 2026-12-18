@@ -42,7 +42,7 @@ end
 -- Click to capture the mouse for looking around, Escape to release it.
 function M.event(e)
   if live.event(e) then return end
-  if e.type == "mouse_down" then sb.input.capture_mouse(true) end
+  if e.type == "mouse_down" and not live.touch.active then sb.input.capture_mouse(true) end
   if e.type == "key_down" and e.key == "Escape" then sb.input.capture_mouse(false) end
 end
 

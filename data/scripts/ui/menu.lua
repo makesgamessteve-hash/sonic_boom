@@ -25,14 +25,26 @@ function M.key(e)
   return true
 end
 
+-- A touch at pixel (px, py) picks the item under it; outside the panel it closes the menu.
+function M.tap(px, py)
+  local l = M.layout
+  local i = math.floor((py - l.y + l.pad) / l.lh) - 1 -- item i's band starts at y + (i + 1) * lh - pad
+  if px < l.x or px > l.x + l.w or py < l.y or py > l.y + l.h then return M.close() end
+  if M.items[i] then
+    M.close()
+    M.items[i][2]()
+  end
+end
+
 function M.draw()
   local w, h = sb.gfx.screen()
-  local scale = math.max(1, math.floor(h / 360))
+  local scale = math.max(1, math.floor(math.min(w, h) / 360))
   local lh = 12 * scale
   local chars = #M.title
   for _, item in ipairs(M.items) do chars = math.max(chars, #item[1] + 2) end
   local pw, ph = (chars + 3) * 8 * scale, (#M.items + 3) * lh
   local x, y = (w - pw) / 2, (h - ph) / 2
+  M.layout = { x = x, y = y, w = pw, h = ph, lh = lh, pad = scale * 2 }
   sb.gfx.rect(x, y, pw, ph, 0.02, 0.03, 0.05, 0.9)
   sb.gfx.text(x + lh, y + lh / 2, M.title, scale, 0.6, 0.7, 0.9)
   for i, item in ipairs(M.items) do

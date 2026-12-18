@@ -1,6 +1,7 @@
 /* sb.audio.*: Lua bindings for the synth and sequencer. Track ids are 1-based in Lua. */
 #include "audio/audio.h"
 #include "core/vfs.h"
+#include "core/web.h"
 #include "script/script.h"
 #include <SDL3/SDL.h>
 
@@ -227,7 +228,13 @@ static int l_export(lua_State *L) {
     sb_audio_render(buf, frames);
     bool ok = sb_wav_write(path, buf, frames);
     SDL_free(buf);
-    if (ok) lua_pushstring(L, path);
+    if (ok) {
+        char *file = NULL;
+        SDL_asprintf(&file, "%s.wav", name);
+        sb_web_download(path, file); /* the browser's in-memory file system is not reachable by the player */
+        SDL_free(file);
+        lua_pushstring(L, path);
+    }
     else luaL_pushfail(L);
     SDL_free(path);
     return 1;

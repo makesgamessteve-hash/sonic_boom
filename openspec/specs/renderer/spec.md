@@ -72,3 +72,10 @@ Scripts SHALL draw rectangles and 8x8 bitmap text over the finished frame at win
 #### Scenario: Text width
 - **WHEN** a script draws a 5-character string at scale 2
 - **THEN** `sb.gfx.text` returns 80
+
+### Requirement: Mobile quality tier
+Touch mode SHALL switch the renderer to quality 0 and an internal height of 180 rows.
+
+#### Scenario: Phone boot
+- **WHEN** the game starts on a phone
+- **THEN** the internal height is 180

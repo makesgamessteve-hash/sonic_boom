@@ -2,6 +2,7 @@
 #include "audio/audio.h"
 #include "core/args.h"
 #include "core/vfs.h"
+#include "core/web.h"
 #include "input/input.h"
 #include "render/gl.h"
 #include "render/renderer.h"
@@ -58,6 +59,7 @@ static void register_api(void) {
     if (app.args.run_script) sb_renderer_register_test_api();
     sb_input_register_api();
     sb_audio_register_api();
+    sb_web_register_api();
 }
 
 /* Calls main[name](args...) if it exists. Script errors are logged, never fatal. */
@@ -148,13 +150,19 @@ SDL_AppResult sb_app_init(int argc, char **argv) {
     }
     /* the hidden headless window never has focus; tests still need gamepad events */
     if (app.args.headless) SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
+    /* touches stay touches: a tap must not grab the mouse or turn the camera */
+    SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
     SDL_SetAppMetadata("Sonic Boom", "0.1.0", "io.github.makesgamessteve-hash.sonic_boom");
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_GAMEPAD)) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "SDL_Init: %s", SDL_GetError());
         return SDL_APP_FAILURE;
     }
     if (!sb_vfs_init(app.args.data_dir) || !create_window()) return SDL_APP_FAILURE;
+#ifdef __EMSCRIPTEN__
+    char *pref = app.args.user_dir ? NULL : SDL_strdup("/user"); /* IndexedDB mount, see web/pre.js */
+#else
     char *pref = app.args.user_dir ? NULL : SDL_GetPrefPath("sonic_boom", "user");
+#endif
     sb_vfs_set_user(app.args.user_dir ? app.args.user_dir : pref); /* without it, saving just fails */
     SDL_free(pref);
     sb_input_init(app.win);

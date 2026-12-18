@@ -53,4 +53,16 @@ T.test("tracks and sections are added as source", function()
   T.ok(S.template("x"):find('name = "x"', 1, true))
 end)
 
+T.test("patterns are rewritten per track; only plain patterns become steps", function()
+  local out = S.set_pattern(SONG, "bass", "x ~ x x")
+  T.ok(out:find('pattern = "x ~ x x"'))
+  T.eq(S.set_pattern(SONG, "nope", "x"), nil)
+  T.eq(S.set_pattern('track "a" {\n  instrument = "a",\n}\ntrack "b" { pattern = "x" }\n', "a", "y"), nil,
+    "never reaches into the next track")
+  T.eq(table.concat(S.steps("x ~ d4 c#5"), ","), "x,~,d4,c#5")
+  T.eq(S.steps("[x x] ~"), nil)
+  T.eq(S.steps(""), nil)
+  T.eq(S.steps(string.rep("x ", 17)), nil)
+end)
+
 return T.run()
