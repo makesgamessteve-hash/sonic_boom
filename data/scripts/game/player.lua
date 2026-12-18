@@ -6,13 +6,17 @@ local boom = require("world.boom")
 local P = {
   pos = { 0, 0, 22 }, yaw = 0, pitch = -0.1, vy = 0,
   eye = 1.6, speed = 5, run = 2, jump = 5, gravity = 14,
+  frozen = false, -- true while an editor or menu has the keyboard
 }
 
 function P.update(dt)
-  local dyaw, dpitch = input.look(dt)
+  local dyaw, dpitch, mx, mz = 0, 0, 0, 0
+  if not P.frozen then
+    dyaw, dpitch = input.look(dt)
+    mx, mz = input.move()
+  end
   P.yaw = P.yaw + dyaw
   P.pitch = math.max(-1.5, math.min(1.5, P.pitch + dpitch))
-  local mx, mz = input.move()
   local speed = P.speed * (input.held("run") and P.run or 1) * dt
   local s, c = math.sin(P.yaw), math.cos(P.yaw)
   -- forward is (sin yaw, -cos yaw) and right is (cos yaw, sin yaw), matching the engine camera
@@ -23,7 +27,7 @@ function P.update(dt)
   P.pos[2] = P.pos[2] + P.vy * dt
   if P.pos[2] <= ground then
     P.pos[2], P.vy = ground, 0
-    if input.held("jump") then P.vy = P.jump end
+    if input.held("jump") and not P.frozen then P.vy = P.jump end
   end
   local shake = boom.shake * 0.15 -- metres / radians of jitter at full strength
   local function jitter() return (math.random() * 2 - 1) * shake end

@@ -4,6 +4,7 @@ local song = require("music.song")
 local player = require("music.player")
 local world = require("world.world")
 local walker = require("game.player")
+local live = require("game.live")
 
 local M = { song_path = "songs/ember/song.lua", song_error = nil }
 local song_mtime
@@ -26,6 +27,7 @@ function M.init()
   sb.log("Sonic Boom " .. sb.version .. " started on " .. sb.platform())
   M.load_song({ restart = true, immediate = true })
   world.build(player.song)
+  live.init(M)
 end
 
 function M.update(dt)
@@ -34,10 +36,12 @@ function M.update(dt)
   player.update()
   world.update(dt, walker.pos[1], walker.pos[3])
   walker.update(dt)
+  live.update(dt)
 end
 
 -- Click to capture the mouse for looking around, Escape to release it.
 function M.event(e)
+  if live.event(e) then return end
   if e.type == "mouse_down" then sb.input.capture_mouse(true) end
   if e.type == "key_down" and e.key == "Escape" then sb.input.capture_mouse(false) end
 end

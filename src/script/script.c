@@ -22,6 +22,34 @@ static void cov_hook(lua_State *L, lua_Debug *ar) {
     lua_pop(L, 2);
 }
 
+/* Count events stop a runaway script; line events still feed the coverage hook. */
+static void limit_hook(lua_State *L, lua_Debug *ar) {
+    if (ar->event == LUA_HOOKCOUNT) luaL_error(L, "instruction limit exceeded (endless loop?)");
+    cov_hook(L, ar);
+}
+
+/* limit(fn, max_instructions) -> true, results... | false, message: runs fn with a budget, for code
+   typed by players (songs) that must not freeze the game. */
+static int l_limit(lua_State *L) {
+    luaL_checktype(L, 1, LUA_TFUNCTION);
+    int budget = (int)luaL_checkinteger(L, 2);
+    luaL_argcheck(L, budget > 0, 2, "budget must be positive");
+    lua_State *co = lua_newthread(L);
+    lua_pushvalue(L, 1);
+    lua_xmove(L, co, 1);
+    lua_sethook(co, limit_hook, lua_gethookmask(L) | LUA_MASKCOUNT, budget);
+    int nres = 0, status = lua_resume(co, L, 0, &nres);
+    if (status != LUA_OK) {
+        luaL_pushfail(L);
+        if (status == LUA_YIELD) lua_pushliteral(L, "cannot yield inside a limited call");
+        else lua_xmove(co, L, 1);
+        return 2;
+    }
+    lua_pushboolean(L, 1);
+    lua_xmove(co, L, nres);
+    return nres + 1;
+}
+
 /* Writes lcov. Lines are emitted unsorted; lcov consumers do not require order. */
 static void cov_write(lua_State *L) {
     SDL_IOStream *io = SDL_IOFromFile(g_cov_path, "w");
@@ -168,6 +196,8 @@ bool sb_script_init(const char *coverage_path) {
     luaL_openlibs(g_L);
     sandbox(g_L);
     lua_newtable(g_L);
+    lua_pushcfunction(g_L, l_limit);
+    lua_setfield(g_L, -2, "limit");
     lua_setglobal(g_L, "sb");
     if (coverage_path) {
         g_cov_path = SDL_strdup(coverage_path);

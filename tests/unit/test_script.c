@@ -74,3 +74,16 @@ UTEST(script, coverage_file) {
     sb_script_shutdown();
     sb_vfs_shutdown();
 }
+
+UTEST(script, instruction_limit) {
+    ASSERT_TRUE(sb_script_init(NULL));
+    ASSERT_EQ(7, run("local ok, v = sb.limit(function() return 7 end, 1000); return ok and v"));
+    ASSERT_EQ(1, run("local ok, e = sb.limit(function() while true do end end, 100000)\n"
+                     "return (not ok and e:find('instruction limit')) and 1 or 0"));
+    ASSERT_EQ(1, run("local ok, e = sb.limit(function() error('bad') end, 1000)\n"
+                     "return (not ok and e:find('bad')) and 1 or 0"));
+    ASSERT_EQ(1, run("local ok, e = sb.limit(function() coroutine.yield() end, 1000)\n"
+                     "return (not ok and e:find('yield')) and 1 or 0"));
+    ASSERT_EQ(-2, run("sb.limit(function() end, 0)"));
+    sb_script_shutdown();
+}

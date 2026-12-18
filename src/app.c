@@ -154,6 +154,9 @@ SDL_AppResult sb_app_init(int argc, char **argv) {
         return SDL_APP_FAILURE;
     }
     if (!sb_vfs_init(app.args.data_dir) || !create_window()) return SDL_APP_FAILURE;
+    char *pref = app.args.user_dir ? NULL : SDL_GetPrefPath("sonic_boom", "user");
+    sb_vfs_set_user(app.args.user_dir ? app.args.user_dir : pref); /* without it, saving just fails */
+    SDL_free(pref);
     sb_input_init(app.win);
     /* headless runs render audio in lockstep with frames (see iterate) unless --audio forces a device */
     sb_audio_init(!app.args.headless || app.args.audio);

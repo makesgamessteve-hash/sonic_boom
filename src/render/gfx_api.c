@@ -2,6 +2,7 @@
 #include "render/renderer.h"
 #include "render/shader.h"
 #include "render/particles.h"
+#include "render/overlay.h"
 #include "render/gl.h"
 #include "script/script.h"
 #include <SDL3/SDL.h>
@@ -269,6 +270,39 @@ static int l_burst(lua_State *L) {
     return 0;
 }
 
+/* --- 2D overlay ------------------------------------------------------------- */
+
+static void color_args(lua_State *L, int i, float c[4]) {
+    for (int k = 0; k < 4; k++) c[k] = (float)luaL_optnumber(L, i + k, 1);
+}
+
+/* rect(x, y, w, h [, r, g, b, a]) in window pixels, top-left origin, drawn over this frame */
+static int l_rect(lua_State *L) {
+    float c[4];
+    color_args(L, 5, c);
+    sb_overlay_rect((float)luaL_checknumber(L, 1), (float)luaL_checknumber(L, 2), (float)luaL_checknumber(L, 3),
+                    (float)luaL_checknumber(L, 4), c);
+    return 0;
+}
+
+/* text(x, y, string [, scale, r, g, b, a]) -> width in pixels; glyphs are 8 * scale pixels */
+static int l_text(lua_State *L) {
+    float c[4];
+    color_args(L, 5, c);
+    lua_pushnumber(L, sb_overlay_text((float)luaL_checknumber(L, 1), (float)luaL_checknumber(L, 2),
+                                      luaL_checkstring(L, 3), (float)luaL_optnumber(L, 4, 1), c));
+    return 1;
+}
+
+/* screen() -> width, height of the window in pixels */
+static int l_screen(lua_State *L) {
+    int w = 1, h = 1;
+    SDL_GetWindowSizeInPixels(SDL_GL_GetCurrentWindow(), &w, &h);
+    lua_pushinteger(L, w);
+    lua_pushinteger(L, h);
+    return 2;
+}
+
 static int l_stats(lua_State *L) {
     sb_render_stats s = sb_renderer_stats();
     lua_createtable(L, 0, 5);
@@ -276,6 +310,7 @@ static int l_stats(lua_State *L) {
     lua_pushinteger(L, s.triangles); lua_setfield(L, -2, "triangles");
     lua_pushinteger(L, s.lights); lua_setfield(L, -2, "lights");
     lua_pushinteger(L, s.particles); lua_setfield(L, -2, "particles");
+    lua_pushinteger(L, sb_overlay_count()); lua_setfield(L, -2, "overlay");
     lua_pushinteger(L, s.width); lua_setfield(L, -2, "width");
     lua_pushinteger(L, s.height); lua_setfield(L, -2, "height");
     return 1;
@@ -336,7 +371,7 @@ void sb_renderer_register_api(void) {
         { "instance", l_instance }, { "place", l_place }, { "tint", l_tint }, { "show", l_show },
         { "remove", l_remove }, { "light", l_light }, { "light_set", l_light_set }, { "light_free", l_light_free },
         { "emitter", l_emitter }, { "emitter_set", l_emitter_set }, { "emitter_free", l_emitter_free },
-        { "burst", l_burst }, { "stats", l_stats }, { "ray", l_ray }, { NULL, NULL },
+        { "burst", l_burst }, { "rect", l_rect }, { "text", l_text }, { "screen", l_screen }, { "stats", l_stats }, { "ray", l_ray }, { NULL, NULL },
     };
     sb_script_register("gfx", funcs);
     for (int i = 0; i < MAX_GRIDS; i++) {

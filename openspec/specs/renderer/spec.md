@@ -65,3 +65,10 @@ The renderer SHALL add bloom from the HDR image with a strength set by `settings
 #### Scenario: Low quality
 - **WHEN** a script sets `quality = 0`
 - **THEN** ambient occlusion is skipped and the fog uses its fewest steps
+
+### Requirement: 2D overlay
+Scripts SHALL draw rectangles and 8x8 bitmap text over the finished frame at window resolution with `sb.gfx.rect` and `sb.gfx.text`; text SHALL return its width in pixels.
+
+#### Scenario: Text width
+- **WHEN** a script draws a 5-character string at scale 2
+- **THEN** `sb.gfx.text` returns 80

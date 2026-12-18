@@ -94,7 +94,8 @@ int sb_input_push_event(lua_State *L, const SDL_Event *ev) {
         set_str(L, "key", SDL_GetKeyName(ev->key.key));
         set_str(L, "scancode", SDL_GetScancodeName(ev->key.scancode));
         lua_pushboolean(L, ev->key.repeat); lua_setfield(L, -2, "rep");
-        lua_pushboolean(L, (ev->key.mod & SDL_KMOD_CTRL) != 0); lua_setfield(L, -2, "ctrl");
+        /* Cmd on macOS counts as ctrl, so Ctrl+S / Cmd+S both save */
+        lua_pushboolean(L, (ev->key.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) != 0); lua_setfield(L, -2, "ctrl");
         lua_pushboolean(L, (ev->key.mod & SDL_KMOD_SHIFT) != 0); lua_setfield(L, -2, "shift");
         lua_pushboolean(L, (ev->key.mod & SDL_KMOD_ALT) != 0); lua_setfield(L, -2, "alt");
         return 1;

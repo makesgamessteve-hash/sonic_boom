@@ -7,6 +7,7 @@ typedef struct sb_args {
     const char *data_dir;      /* --data DIR: override the data folder */
     const char *run_script;    /* --run FILE: run a Lua script (tests) as a coroutine */
     const char *lua_coverage;
+    const char *user_dir;      /* --user DIR: writable folder for saved songs (default: SDL pref path) */
     const char *screenshot;    /* --screenshot FILE: save the last frame as PNG */  /* --lua-coverage FILE: write lcov of executed Lua lines */
     bool headless;
     bool audio;                /* --audio: open the audio device even when headless */             /* --headless: hidden window, fixed dt, no audio device */

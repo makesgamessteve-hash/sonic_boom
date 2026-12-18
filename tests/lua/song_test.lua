@@ -54,4 +54,21 @@ T.test("loads song files from the data folder", function()
   T.ok(err:find("cannot read"))
 end)
 
+T.test("knobs know their place in the source, endless loops are stopped", function()
+  local s = assert(S.compile([[
+instrument "b" (preset("bass", {
+  cutoff = knob(300, 50, 900), res = knob(0.2, 0, 1), drive = knob(0.1) }))
+track "t" { instrument = "b", pattern = "c" }
+]], "=k"))
+  local knobs = S.knobs(s, s.tracks[1])
+  T.eq(#knobs, 3)
+  T.eq(knobs[1].param, "cutoff"); T.eq(knobs[1].knob.line, 2); T.eq(knobs[1].knob.nth, 1)
+  T.eq(knobs[3].param, "res"); T.eq(knobs[3].knob.nth, 2)
+  T.eq(knobs[2].knob.max, 1, "default range")
+  T.eq(#S.knobs(s, { instrument = "missing" }), 0)
+  local ok, err = S.compile("while true do end", "=loop")
+  T.eq(ok, nil)
+  T.ok(err:find("instruction limit"), err)
+end)
+
 return T.run()

@@ -4,6 +4,7 @@ local palette = require("world.palette")
 local machine = require("world.machine")
 local conductor = require("world.conductor")
 local boom = require("world.boom")
+local effects = require("world.effects")
 
 local W = {
   size = 128,       -- island width in voxels
@@ -11,6 +12,8 @@ local W = {
   height = 24,      -- grid height in voxels
   sea = 2,          -- voxel layer of the beach
   machines = {},
+  error_fx = {},     -- emitters marking the machine whose code is broken
+  error_track = nil,
   water = { level = 0.8, color = { 0.04, 0.2, 0.24 }, clarity = 1.5 },
 }
 
@@ -59,6 +62,7 @@ function W.look(name)
 end
 
 function W.place_machines(song)
+  W.show_error(nil)
   for _, m in ipairs(W.machines) do m:free() end
   boom.clear()
   W.machines = {}
@@ -69,6 +73,21 @@ function W.place_machines(song)
     m.look.build(m)
     m.look.update(m, 0)
     W.machines[i] = m
+  end
+end
+
+-- Marks the machine of track name as broken (black smoke, red sparks); nil clears the mark.
+function W.show_error(name)
+  if name == W.error_track then return end
+  for _, id in ipairs(W.error_fx) do sb.gfx.emitter_free(id) end
+  W.error_fx, W.error_track = {}, name
+  for _, m in ipairs(W.machines) do
+    if m.track.name == name then
+      W.error_fx = {
+        effects.spawn("smoke", m.x, m.y + 1.5, m.z, { rate = 25, color0 = { 0.04, 0.04, 0.04, 0.8 } }),
+        effects.spawn("sparks", m.x, m.y + 1.5, m.z, { rate = 15, color0 = { 1, 0.2, 0.1, 1 } }),
+      }
+    end
   end
 end
 

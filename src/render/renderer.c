@@ -2,6 +2,7 @@
 #include "render/gl.h"
 #include "render/shader.h"
 #include "render/particles.h"
+#include "render/overlay.h"
 #include <SDL3/SDL.h>
 
 #define SHADOW_SIZE 1024
@@ -103,6 +104,7 @@ bool sb_renderer_init(void) {
         .low_height = 270, .dither = 0.6f, .exposure = 1.0f, .bloom = 0.5f, .quality = 1,
     };
     sb_particles_reset();
+    sb_overlay_init();
     glGenVertexArrays(1, &R.empty_vao);
     glGenVertexArrays(1, &R.part_vao);
     glBindVertexArray(R.part_vao);
@@ -133,6 +135,7 @@ void sb_renderer_shutdown(void) {
     glDeleteTextures(1, &R.shadow);
     glDeleteVertexArrays(1, &R.empty_vao);
     glDeleteVertexArrays(1, &R.part_vao);
+    sb_overlay_shutdown();
     glDeleteBuffers(1, &R.part_vbo);
     sb_shader_shutdown();
     SDL_free(R.meshes);
@@ -358,6 +361,7 @@ void sb_renderer_frame(int win_w, int win_h, float dt) {
         glViewport(0, 0, win_w, win_h);
         glClearColor(1, 0, 1, 1); /* magenta: a shader failed to build, see the log */
         glClear(GL_COLOR_BUFFER_BIT);
+        sb_overlay_draw(win_w, win_h);
         return;
     }
 
@@ -484,6 +488,7 @@ void sb_renderer_frame(int win_w, int win_h, float dt) {
     u_f(post, "u_bloom", v->bloom);
     glUniform2f(glGetUniformLocation(post, "u_low"), (float)lw, (float)lh);
     fullscreen();
+    sb_overlay_draw(win_w, win_h);
     glDepthMask(GL_TRUE);
     glBindVertexArray(0);
 }

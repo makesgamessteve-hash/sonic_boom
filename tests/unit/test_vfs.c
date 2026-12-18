@@ -46,3 +46,38 @@ UTEST(vfs, missing_folders) {
     ASSERT_FALSE(sb_vfs_init(NULL));
     sb_vfs_shutdown();
 }
+
+static void count_name(const char *name, void *ud) {
+    if (SDL_strcmp(name, "song.lua") == 0) (*(int *)ud)++;
+}
+
+UTEST(vfs, user_copies_shadow_data) {
+    const char *user = SB_BINARY_DIR "/vfs-user";
+        ASSERT_TRUE(sb_vfs_init(SB_SOURCE_DATA));
+    ASSERT_FALSE(sb_vfs_write("songs/x.lua", "x", 1)); /* no user folder yet */
+    ASSERT_TRUE(sb_vfs_set_user(user));
+    ASSERT_STREQ(user, sb_vfs_user_root());
+    ASSERT_FALSE(sb_vfs_is_user("songs/ember/song.lua"));
+    ASSERT_FALSE(sb_vfs_remove("songs/ember/song.lua")); /* never touches the data folder */
+    ASSERT_TRUE(sb_vfs_write("songs/ember/song.lua", "-- mine", 7));
+    ASSERT_TRUE(sb_vfs_is_user("songs/ember/song.lua"));
+    size_t len;
+    char *src = sb_vfs_read("songs/ember/song.lua", &len);
+    ASSERT_STREQ("-- mine", src);
+    SDL_free(src);
+    int seen = 0;
+    sb_vfs_list("songs/ember", count_name, &seen);
+    ASSERT_EQ(2, seen); /* once per root */
+    sb_vfs_list("../x", count_name, &seen);
+    ASSERT_FALSE(sb_vfs_write("../escape.lua", "x", 1));
+    ASSERT_FALSE(sb_vfs_is_user("../x"));
+    ASSERT_TRUE(sb_vfs_remove("songs/ember/song.lua"));
+    ASSERT_FALSE(sb_vfs_is_user("songs/ember/song.lua"));
+    src = sb_vfs_read("songs/ember/song.lua", &len);
+    ASSERT_TRUE(SDL_strstr(src, "Ember") != NULL); /* the original is back */
+    SDL_free(src);
+    ASSERT_FALSE(sb_vfs_set_user(SB_SOURCE_DATA "/scripts/main.lua/sub")); /* a file is in the way */
+    ASSERT_TRUE(sb_vfs_user_root() == NULL);
+    ASSERT_TRUE(sb_vfs_set_user(NULL));
+    sb_vfs_shutdown();
+}

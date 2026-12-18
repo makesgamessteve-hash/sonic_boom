@@ -26,3 +26,10 @@ Watched script modules SHALL be reloaded when their file changes; when the new v
 #### Scenario: Broken edit
 - **WHEN** a watched module is saved with a syntax error
 - **THEN** the old module keeps running and the reload error is available to the game
+
+### Requirement: Instruction limit
+`sb.limit(fn, budget)` SHALL run `fn` and return its results, or fail with a message when it runs more than `budget` instructions, so an endless loop in a song file cannot freeze the game.
+
+#### Scenario: Endless loop in a song
+- **WHEN** a song file contains `while true do end`
+- **THEN** loading fails with "instruction limit exceeded" and the game keeps running

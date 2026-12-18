@@ -6,11 +6,28 @@
 local presets = require("music.instruments")
 local notation = require("music.notation")
 
-local S = {}
+local S = {
+  budget = 5000000, -- instructions a song file may run while loading (stops endless loops)
+}
+local per_line = {} -- knobs seen so far on each source line during the current compile
 
--- A tunable value. The synth uses .value; machines in the world show it as a knob.
+-- A tunable value. The synth uses .value; machines in the world show it as a knob. It remembers
+-- its line and its position on that line, so turning it can rewrite the literal in the source.
 function S.knob(value, min, max)
-  return { knob = true, value = value, min = min or 0, max = max or math.max(1, value * 2) }
+  local line = debug.getinfo(2, "l").currentline
+  per_line[line] = (per_line[line] or 0) + 1
+  return { knob = true, value = value, min = min or 0, max = max or math.max(1, value * 2),
+           line = line, nth = per_line[line] }
+end
+
+-- The knobs of a track's instrument, sorted by parameter name: { { param = "cutoff", knob = k }, ... }
+function S.knobs(song, track)
+  local out = {}
+  for param, v in pairs(song.instruments[track.instrument] or {}) do
+    if type(v) == "table" and v.knob then out[#out + 1] = { param = param, knob = v } end
+  end
+  table.sort(out, function(a, b) return a.param < b.param end)
+  return out
 end
 
 function S.preset(name, overrides)
@@ -45,7 +62,8 @@ function S.compile(src, chunkname)
   end
   local fn, err = load(src, chunkname or "=song", "t", env)
   if not fn then return nil, err end
-  local ok, run_err = pcall(fn)
+  per_line = {}
+  local ok, run_err = sb.limit(fn, S.budget)
   if not ok then return nil, tostring(run_err) end
   return S.validate(song)
 end
