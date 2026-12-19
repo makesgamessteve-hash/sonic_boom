@@ -3,10 +3,13 @@
 #include "render/shader.h"
 #include "render/particles.h"
 #include "render/overlay.h"
+#include "xr/xr.h"
 #include <SDL3/SDL.h>
 
 #define SHADOW_SIZE 1024
 #define SHADOW_EXTENT 40.0f /* half-width of the sun's shadow box in metres */
+#define PANEL_W 960         /* the 2D overlay's size when it is shown as a panel in XR */
+#define PANEL_H 540
 
 typedef struct { bool used; GLuint vao, vbo, ibo; int count; } r_mesh;
 typedef struct { bool used, visible; int mesh; sb_mat4 model; float tint[4]; } r_inst;
@@ -28,6 +31,11 @@ static struct {
     GLuint part_vao, part_vbo;
     GLuint shadow_fbo, shadow;
     sb_mat4 viewproj, inv_viewproj, view_m, proj, shadow_vp;
+    sb_vec3 eye;                         /* position of the eye being drawn */
+    GLuint panel_fbo, panel;             /* XR: the overlay drawn into a texture ... */
+    bool panel_on;                       /* ... and shown in the world at panel_m, panel_w metres wide */
+    sb_mat4 panel_m;
+    float panel_w;
     float reload_timer;
 } R;
 
@@ -284,7 +292,7 @@ static void u_lights(GLuint p) {
     u_mat(p, "u_inv_viewproj", R.inv_viewproj);
     u_mat(p, "u_shadow_vp", R.shadow_vp);
     u_tex(p, "u_shadow", 5, R.shadow);
-    u_vec3(p, "u_cam", v->cam_pos);
+    u_vec3(p, "u_cam", R.eye);
     u_vec3(p, "u_sun_dir", sb_v3_norm(v->sun_dir));
     u_vec3(p, "u_sun_col", v->sun_color);
     u_vec3(p, "u_sky", v->sky);
@@ -315,14 +323,21 @@ static void fullscreen(void) {
     glDrawArrays(GL_TRIANGLES, 0, 3);
 }
 
-static void setup_camera(void) {
-    sb_view *v = &R.view;
-    float aspect = (float)R.lw / (float)R.lh;
-    sb_vec3 fwd = sb_forward(v->yaw, v->pitch);
-    R.view_m = sb_mat4_look_at(v->cam_pos, sb_v3_add(v->cam_pos, fwd), sb_v3(0, 1, 0));
-    R.proj = sb_mat4_perspective(v->fov, aspect, 0.1f, 400.0f);
+/* One rendered view: the window, or one eye of a headset. */
+typedef struct { sb_mat4 view, proj; GLuint fbo; int x, y, w, h; } r_eye;
+
+static void set_eye(const r_eye *e) {
+    R.view_m = e->view;
+    R.proj = e->proj;
     R.viewproj = sb_mat4_mul(R.proj, R.view_m);
     R.inv_viewproj = sb_mat4_inverse(R.viewproj);
+    sb_mat4 iv = sb_mat4_inverse(e->view);
+    R.eye = sb_v3(iv.m[12], iv.m[13], iv.m[14]);
+}
+
+static void setup_shadow(void) {
+    sb_view *v = &R.view;
+    sb_vec3 fwd = sb_forward(v->yaw, v->pitch);
     /* sun shadow box centred ahead of the camera, snapped to shadow texels to avoid shimmering */
     sb_vec3 sun = sb_v3_norm(v->sun_dir);
     sb_vec3 up = SDL_fabsf(sun.y) > 0.99f ? sb_v3(0, 0, 1) : sb_v3(0, 1, 0);
@@ -337,6 +352,19 @@ static void setup_camera(void) {
     R.shadow_vp = sb_mat4_mul(lp, lv);
 }
 
+static void draw_view(const r_eye *e);
+
+void sb_renderer_overlay_size(int win_w, int win_h, int *w, int *h) {
+    *w = sb_xr_active() ? PANEL_W : win_w;
+    *h = sb_xr_active() ? PANEL_H : win_h;
+}
+
+void sb_renderer_panel(const sb_mat4 *m, float width) {
+    R.panel_on = m != NULL;
+    if (m) R.panel_m = *m;
+    R.panel_w = width;
+}
+
 void sb_renderer_frame(int win_w, int win_h, float dt) {
     sb_view *v = &R.view;
     R.stats = (sb_render_stats){ 0 };
@@ -345,12 +373,25 @@ void sb_renderer_frame(int win_w, int win_h, float dt) {
     R.reload_timer += dt;
     if (R.reload_timer > 1.0f) { R.reload_timer = 0; sb_shader_check_reload(); }
     if (win_w < 1 || win_h < 1) return;
+
+    r_eye eyes[2];
+    sb_mat4 xv[2], xp[2];
+    int vp[2][4];
+    unsigned xfbo = 0;
+    int n = sb_xr_views(xv, xp, vp, &xfbo);
+    for (int i = 0; i < n; i++) eyes[i] = (r_eye){ xv[i], xp[i], xfbo, vp[i][0], vp[i][1], vp[i][2], vp[i][3] };
+    if (!n) {
+        sb_vec3 fwd = sb_forward(v->yaw, v->pitch);
+        eyes[0] = (r_eye){ sb_mat4_look_at(v->cam_pos, sb_v3_add(v->cam_pos, fwd), sb_v3(0, 1, 0)),
+                           sb_mat4_perspective(v->fov, (float)win_w / (float)win_h, 0.1f, 400.0f), 0, 0, 0, win_w, win_h };
+    }
     int lh = SDL_clamp(v->low_height, 90, 1080);
-    int lw = SDL_max(1, (int)((float)lh * (float)win_w / (float)win_h + 0.5f));
+    int lw = SDL_max(1, (int)((float)lh * (float)eyes[0].w / (float)SDL_max(1, eyes[0].h) + 0.5f));
     if (lw != R.lw || lh != R.lh) make_targets(lw, lh);
     R.stats.width = lw;
     R.stats.height = lh;
-    setup_camera();
+    R.stats.eyes = n ? n : 1;
+    setup_shadow();
 
     GLuint geom = sb_shader_get("geom", "geom"), shadow = sb_shader_get("geom", "shadow");
     GLuint ssao = sb_shader_get("fullscreen", "ssao"), light = sb_shader_get("fullscreen", "light");
@@ -365,7 +406,19 @@ void sb_renderer_frame(int win_w, int win_h, float dt) {
         return;
     }
 
-    /* 1. sun shadow map */
+    if (n) { /* XR: the overlay becomes a texture shown on a panel in the world */
+        if (!R.panel_fbo) {
+            R.panel = make_tex(GL_RGBA8, PANEL_W, PANEL_H, GL_RGBA, GL_UNSIGNED_BYTE, GL_LINEAR);
+            R.panel_fbo = make_fbo(1, &R.panel, 0);
+        }
+        glBindFramebuffer(GL_FRAMEBUFFER, R.panel_fbo);
+        glViewport(0, 0, PANEL_W, PANEL_H);
+        glClearColor(0, 0, 0, 0);
+        glClear(GL_COLOR_BUFFER_BIT);
+        sb_overlay_draw(PANEL_W, PANEL_H);
+    }
+
+    /* 1. sun shadow map, shared by the eyes */
     glBindFramebuffer(GL_FRAMEBUFFER, R.shadow_fbo);
     glViewport(0, 0, SHADOW_SIZE, SHADOW_SIZE);
     glEnable(GL_DEPTH_TEST);
@@ -377,8 +430,27 @@ void sb_renderer_frame(int win_w, int win_h, float dt) {
     u_mat(shadow, "u_viewproj", R.shadow_vp);
     draw_scene(shadow);
     glDisable(GL_POLYGON_OFFSET_FILL);
+    glDisable(GL_DEPTH_TEST);
+
+    for (int i = 0; i < (n ? n : 1); i++) draw_view(&eyes[i]);
+    if (!n) sb_overlay_draw(win_w, win_h);
+    glDepthMask(GL_TRUE);
+    glBindVertexArray(0);
+}
+
+/* Draws the scene for one eye: geometry, lighting, water, fog, particles, then post into its viewport. */
+static void draw_view(const r_eye *e) {
+    sb_view *v = &R.view;
+    int lw = R.lw, lh = R.lh;
+    set_eye(e);
+    GLuint geom = sb_shader_get("geom", "geom"), ssao = sb_shader_get("fullscreen", "ssao");
+    GLuint light = sb_shader_get("fullscreen", "light"), post = sb_shader_get("fullscreen", "post");
+    GLuint fog = sb_shader_get("fullscreen", "fog"), water = sb_shader_get("water", "water");
+    GLuint part = sb_shader_get("particle", "particle");
 
     /* 2. geometry buffer */
+    glEnable(GL_DEPTH_TEST);
+    glDepthMask(GL_TRUE);
     glBindFramebuffer(GL_FRAMEBUFFER, R.gbuf_fbo);
     glViewport(0, 0, lw, lh);
     glClearColor(0, 0, 0, 0);
@@ -454,7 +526,7 @@ void sb_renderer_frame(int win_w, int win_h, float dt) {
     /* 7. particles, back to front, soft where they meet the scene */
     static float pdata[SB_MAX_PARTICLES * SB_PARTICLE_FLOATS];
     sb_vec3 right = sb_v3(R.view_m.m[0], R.view_m.m[4], R.view_m.m[8]), up = sb_v3(R.view_m.m[1], R.view_m.m[5], R.view_m.m[9]);
-    int np = sb_particles_build(v->cam_pos, sb_v3_cross(up, right), pdata, SB_MAX_PARTICLES);
+    int np = sb_particles_build(R.eye, sb_v3_cross(up, right), pdata, SB_MAX_PARTICLES);
     if (np) {
         glBindFramebuffer(GL_FRAMEBUFFER, R.fwd_fbo);
         glEnable(GL_DEPTH_TEST);
@@ -478,9 +550,9 @@ void sb_renderer_frame(int win_w, int win_h, float dt) {
     glBindTexture(GL_TEXTURE_2D, R.hdr);
     glGenerateMipmap(GL_TEXTURE_2D);
 
-    /* 8. bloom, tonemap, upscale to the window with nearest filtering */
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    glViewport(0, 0, win_w, win_h);
+    /* 8. bloom, tonemap, upscale to the window (or eye) with nearest filtering */
+    glBindFramebuffer(GL_FRAMEBUFFER, e->fbo);
+    glViewport(e->x, e->y, e->w, e->h);
     glUseProgram(post);
     u_tex(post, "u_hdr", 0, R.hdr);
     u_f(post, "u_dither", v->dither);
@@ -488,9 +560,21 @@ void sb_renderer_frame(int win_w, int win_h, float dt) {
     u_f(post, "u_bloom", v->bloom);
     glUniform2f(glGetUniformLocation(post, "u_low"), (float)lw, (float)lh);
     fullscreen();
-    sb_overlay_draw(win_w, win_h);
-    glDepthMask(GL_TRUE);
-    glBindVertexArray(0);
+
+    GLuint panel = sb_shader_get("panel", "panel");
+    if (R.panel_fbo && R.panel_on && panel && sb_xr_active()) {
+        sb_mat4 s = sb_mat4_trs(sb_v3(0, 0, 0), 0, sb_v3(R.panel_w, R.panel_w * PANEL_H / PANEL_W, 1));
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA); /* the panel holds premultiplied colour */
+        glUseProgram(panel);
+        u_mat(panel, "u_viewproj", R.viewproj);
+        u_mat(panel, "u_model", sb_mat4_mul(R.panel_m, s));
+        u_tex(panel, "u_panel", 0, R.panel);
+        glBindVertexArray(R.empty_vao);
+        glDrawArrays(GL_TRIANGLES, 0, 6);
+        glDisable(GL_BLEND);
+        R.stats.panel = 1;
+    }
 }
 
 sb_vec3 sb_renderer_ray(float x, float y, int win_w, int win_h) {

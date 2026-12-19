@@ -22,7 +22,7 @@ typedef struct {
     int quality;                    /* 0 low, 1 medium, 2 high: fog steps and ambient occlusion */
 } sb_view;
 
-typedef struct { int draws, triangles, lights, particles, width, height; } sb_render_stats;
+typedef struct { int draws, triangles, lights, particles, width, height, eyes, panel; } sb_render_stats;
 
 bool sb_renderer_init(void);
 void sb_renderer_shutdown(void);
@@ -43,6 +43,12 @@ void sb_renderer_instance_free(int inst);
 int sb_renderer_light(void);
 bool sb_renderer_light_set(int light, sb_vec3 pos, sb_vec3 color, float radius);
 void sb_renderer_light_free(int light);
+
+/* XR: shows the 2D overlay on a panel in the world (centre and axes in m, facing +z), width metres
+   wide; NULL hides it. */
+void sb_renderer_panel(const sb_mat4 *m, float width);
+/* Size of the 2D overlay in pixels: the window, or the panel during an XR session. */
+void sb_renderer_overlay_size(int win_w, int win_h, int *w, int *h);
 
 /* World-space ray through a window pixel (for picking). */
 sb_vec3 sb_renderer_ray(float x, float y, int win_w, int win_h);

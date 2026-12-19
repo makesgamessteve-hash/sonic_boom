@@ -18,7 +18,8 @@ function P.update(dt)
   P.yaw = P.yaw + dyaw
   P.pitch = math.max(-1.5, math.min(1.5, P.pitch + dpitch))
   local speed = P.speed * (input.held("run") and P.run or 1) * dt
-  local s, c = math.sin(P.yaw), math.cos(P.yaw)
+  local walk_yaw = sb.xr.active() and select(4, sb.xr.head()) or P.yaw -- in VR you walk where you look
+  local s, c = math.sin(walk_yaw), math.cos(walk_yaw)
   -- forward is (sin yaw, -cos yaw) and right is (cos yaw, sin yaw), matching the engine camera
   P.pos[1] = P.pos[1] + (s * mz + c * mx) * speed
   P.pos[3] = P.pos[3] + (-c * mz + s * mx) * speed
@@ -28,6 +29,10 @@ function P.update(dt)
   if P.pos[2] <= ground then
     P.pos[2], P.vy = ground, 0
     if input.held("jump") and not P.frozen then P.vy = P.jump end
+  end
+  if sb.xr.active() then -- the headset adds the eye height and the head's turn; no shaking in VR
+    sb.gfx.camera({ pos = { P.pos[1], P.pos[2], P.pos[3] }, yaw = P.yaw, pitch = 0 })
+    return
   end
   local shake = boom.shake * 0.15 -- metres / radians of jitter at full strength
   local function jitter() return (math.random() * 2 - 1) * shake end

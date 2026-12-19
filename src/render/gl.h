@@ -25,6 +25,7 @@
     X(void, glEnable, (GLenum)) \
     X(void, glDisable, (GLenum)) \
     X(void, glBlendFunc, (GLenum, GLenum)) \
+    X(void, glBlendFuncSeparate, (GLenum, GLenum, GLenum, GLenum)) \
     X(void, glDepthFunc, (GLenum)) \
     X(void, glDepthMask, (GLboolean)) \
     X(void, glColorMask, (GLboolean, GLboolean, GLboolean, GLboolean)) \
@@ -103,6 +104,7 @@ SB_GL_FUNCS(SB_GL_DECLARE)
 #define glEnable sb_glEnable
 #define glDisable sb_glDisable
 #define glBlendFunc sb_glBlendFunc
+#define glBlendFuncSeparate sb_glBlendFuncSeparate
 #define glDepthFunc sb_glDepthFunc
 #define glDepthMask sb_glDepthMask
 #define glColorMask sb_glColorMask

@@ -2,7 +2,9 @@
 -- Ctrl+S saves (into the user folder; the song reloads from the next bar), Esc closes.
 local source = require("music.source")
 
-local E = { is_open = false, lines = { "" }, row = 1, col = 1, top = 1, undo = {}, redo = {}, page = 20 }
+local E = {
+  reserve = 0, -- pixels at the bottom kept free (the VR keyboard)
+  is_open = false, lines = { "" }, row = 1, col = 1, top = 1, undo = {}, redo = {}, page = 20 }
 
 local KEYWORDS = {}
 for w in ("and break do else elseif end false for function goto if in local nil not or repeat return then true until while")
@@ -182,7 +184,7 @@ function E.draw(err)
   local ch, lh = 8 * scale, 10 * scale
   local x0, y0 = ch, ch
   local cols = math.floor((w - 2 * x0) / ch) - 5
-  E.page = math.max(1, math.floor((h - 2 * y0) / lh) - 4)
+  E.page = math.max(1, math.floor((h - 2 * y0 - E.reserve) / lh) - 4)
   if E.row < E.top then E.top = E.row end
   if E.row >= E.top + E.page then E.top = E.row - E.page + 1 end
   E.layout = { x = x0 + 5 * ch, y = y0 + 2 * lh, ch = ch, lh = lh }

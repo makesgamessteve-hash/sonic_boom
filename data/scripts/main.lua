@@ -5,6 +5,7 @@ local player = require("music.player")
 local world = require("world.world")
 local walker = require("game.player")
 local live = require("game.live")
+local xr = require("game.xr")
 
 local M = { song_path = "songs/ember/song.lua", song_error = nil }
 local song_mtime
@@ -36,7 +37,9 @@ function M.update(dt)
   player.update()
   world.update(dt, walker.pos[1], walker.pos[3])
   walker.update(dt)
+  xr.update()
   live.update(dt)
+  xr.draw()
 end
 
 -- Click to capture the mouse for looking around, Escape to release it.

@@ -79,3 +79,10 @@ Touch mode SHALL switch the renderer to quality 0 and an internal height of 180 
 #### Scenario: Phone boot
 - **WHEN** the game starts on a phone
 - **THEN** the internal height is 180
+
+### Requirement: Stereo rendering
+During a VR session the renderer SHALL draw the scene once per eye with that eye's view and projection into the headset's framebuffer viewports, sharing one shadow map per frame, and SHALL draw the 2D overlay on a panel in the world instead of over the window.
+
+#### Scenario: Two eyes
+- **WHEN** a VR session is active
+- **THEN** the frame statistics report two eyes and the panel

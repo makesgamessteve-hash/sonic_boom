@@ -78,9 +78,10 @@ if(EMSCRIPTEN)
     -sEXPORTED_RUNTIME_METHODS=FS,addRunDependency,removeRunDependency
     --shell-file ${CMAKE_SOURCE_DIR}/web/shell.html
     --pre-js ${CMAKE_SOURCE_DIR}/web/pre.js
+    --js-library ${CMAKE_SOURCE_DIR}/web/xr.js
     -lidbfs.js)
   set_property(TARGET sonic_boom APPEND PROPERTY LINK_DEPENDS
-    ${CMAKE_SOURCE_DIR}/web/shell.html ${CMAKE_SOURCE_DIR}/web/pre.js)
+    ${CMAKE_SOURCE_DIR}/web/shell.html ${CMAKE_SOURCE_DIR}/web/pre.js ${CMAKE_SOURCE_DIR}/web/xr.js)
 endif()
 
 # Assets are never compiled in: copy data/ next to the binary.

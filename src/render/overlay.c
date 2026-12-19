@@ -91,7 +91,8 @@ void sb_overlay_draw(int win_w, int win_h) {
     GLuint p = sb_shader_get("overlay", "overlay");
     if (O.n && p) {
         glEnable(GL_BLEND);
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        /* premultiplied alpha in the target, so an XR panel texture blends right over the world */
+        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
         glUseProgram(p);
         glUniform2f(glGetUniformLocation(p, "u_screen"), (float)win_w, (float)win_h);
         glActiveTexture(GL_TEXTURE0);

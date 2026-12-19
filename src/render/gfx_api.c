@@ -199,6 +199,23 @@ static int l_show(lua_State *L) {
     return 1;
 }
 
+/* transform(inst, matrix[, sx, sy, sz]): places an instance by a column-major world matrix (16 numbers),
+   scaled along its axes first */
+static int l_transform(lua_State *L) {
+    luaL_checktype(L, 2, LUA_TTABLE);
+    sb_mat4 m;
+    for (int i = 0; i < 16; i++) {
+        lua_rawgeti(L, 2, i + 1);
+        m.m[i] = (float)luaL_checknumber(L, -1);
+        lua_pop(L, 1);
+    }
+    float s[3] = { (float)luaL_optnumber(L, 3, 1), (float)luaL_optnumber(L, 4, 1), (float)luaL_optnumber(L, 5, 1) };
+    for (int c = 0; c < 3; c++)
+        for (int r = 0; r < 3; r++) m.m[c * 4 + r] *= s[c];
+    lua_pushboolean(L, sb_renderer_instance_set((int)luaL_checkinteger(L, 1), m));
+    return 1;
+}
+
 static int l_remove(lua_State *L) { sb_renderer_instance_free((int)luaL_checkinteger(L, 1)); return 0; }
 
 static int l_light(lua_State *L) {
@@ -294,10 +311,11 @@ static int l_text(lua_State *L) {
     return 1;
 }
 
-/* screen() -> width, height of the window in pixels */
+/* screen() -> width, height of the 2D overlay in pixels: the window, or the XR panel */
 static int l_screen(lua_State *L) {
-    int w = 1, h = 1;
-    SDL_GetWindowSizeInPixels(SDL_GL_GetCurrentWindow(), &w, &h);
+    int ww = 1, wh = 1, w, h;
+    SDL_GetWindowSizeInPixels(SDL_GL_GetCurrentWindow(), &ww, &wh);
+    sb_renderer_overlay_size(ww, wh, &w, &h);
     lua_pushinteger(L, w);
     lua_pushinteger(L, h);
     return 2;
@@ -313,6 +331,8 @@ static int l_stats(lua_State *L) {
     lua_pushinteger(L, sb_overlay_count()); lua_setfield(L, -2, "overlay");
     lua_pushinteger(L, s.width); lua_setfield(L, -2, "width");
     lua_pushinteger(L, s.height); lua_setfield(L, -2, "height");
+    lua_pushinteger(L, s.eyes); lua_setfield(L, -2, "eyes");
+    lua_pushboolean(L, s.panel); lua_setfield(L, -2, "panel");
     return 1;
 }
 
@@ -371,7 +391,7 @@ void sb_renderer_register_api(void) {
         { "instance", l_instance }, { "place", l_place }, { "tint", l_tint }, { "show", l_show },
         { "remove", l_remove }, { "light", l_light }, { "light_set", l_light_set }, { "light_free", l_light_free },
         { "emitter", l_emitter }, { "emitter_set", l_emitter_set }, { "emitter_free", l_emitter_free },
-        { "burst", l_burst }, { "rect", l_rect }, { "text", l_text }, { "screen", l_screen }, { "stats", l_stats }, { "ray", l_ray }, { NULL, NULL },
+        { "burst", l_burst }, { "rect", l_rect }, { "text", l_text }, { "screen", l_screen }, { "transform", l_transform }, { "stats", l_stats }, { "ray", l_ray }, { NULL, NULL },
     };
     sb_script_register("gfx", funcs);
     for (int i = 0; i < MAX_GRIDS; i++) {

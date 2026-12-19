@@ -66,7 +66,11 @@ end
 -- ray and L.reach metres away.
 function L.pick(x, y)
   local dx, dy, dz = sb.gfx.ray(x, y)
-  local ox, oy, oz = walker.pos[1], walker.pos[2] + walker.eye, walker.pos[3]
+  return L.pick_ray(walker.pos[1], walker.pos[2] + walker.eye, walker.pos[3], dx, dy, dz)
+end
+
+-- The machine nearest the ray from (ox, oy, oz) along the unit vector (dx, dy, dz), and its distance.
+function L.pick_ray(ox, oy, oz, dx, dy, dz)
   local best, best_t
   for _, m in ipairs(world.machines) do
     local vx, vy, vz = m.x - ox, m.y + 1 - oy, m.z - oz
@@ -76,7 +80,7 @@ function L.pick(x, y)
       best, best_t = m, t
     end
   end
-  return best
+  return best, best_t
 end
 
 function L.knobs()

@@ -3,6 +3,7 @@
 #include "core/args.h"
 #include "core/vfs.h"
 #include "core/web.h"
+#include "xr/xr.h"
 #include "input/input.h"
 #include "render/gl.h"
 #include "render/renderer.h"
@@ -60,6 +61,8 @@ static void register_api(void) {
     sb_input_register_api();
     sb_audio_register_api();
     sb_web_register_api();
+    sb_xr_register_api();
+    if (app.args.run_script) sb_xr_register_test_api();
 }
 
 /* Calls main[name](args...) if it exists. Script errors are logged, never fatal. */
@@ -182,11 +185,16 @@ SDL_AppResult sb_app_init(int argc, char **argv) {
     app.main_ref = luaL_ref(L, LUA_REGISTRYINDEX);
     if (!call_main("init", 0)) return SDL_APP_FAILURE;
     if (app.args.run_script && !start_test(app.args.run_script)) return SDL_APP_FAILURE;
+    sb_xr_init();
     app.last_ns = SDL_GetTicksNS();
     return SDL_APP_CONTINUE;
 }
 
 SDL_AppResult sb_app_iterate(void) {
+#ifdef __EMSCRIPTEN__
+    /* during an XR session the headset's frame loop (sb_xr_frame) drives the game */
+    if (sb_xr_active() && !sb_xr_in_frame) return app.result;
+#endif
     Uint64 now = SDL_GetTicksNS();
     double dt = app.args.headless ? 1.0 / 60.0 : (double)(now - app.last_ns) / 1e9;
     app.last_ns = now;

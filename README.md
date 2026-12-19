@@ -74,6 +74,20 @@ Click into the window to look around with the mouse, Escape to release it. WASD 
 ### Touch (phones and tablets)
 Left half of the screen: a movement stick. Right half: drag to look, tap a machine to select it. The buttons along the bottom open the code, the step grid (tap steps on and off; "finer" doubles the steps), the build palette and the song menu. Knobs of the selected machine are sliders. In the code view, tap to place the cursor and press "keys" (then tap once more) for the phone keyboard. Phones use a lighter graphics setting.
 
+### VR (Meta Quest browser, or desktop Chrome with a headset)
+Open the web version and press **Enter VR** (top right; it only shows when the browser supports VR).
+
+| Control | Action |
+|---|---|
+| left stick | walk where you look |
+| right stick | turn in 30° steps |
+| right laser + trigger | select a machine, press panel buttons, drag sliders |
+| right squeeze + twist | turn the selected knob (clockwise = up) |
+| A / B | next knob / open or close the code (a keyboard appears under it) |
+| X / Y | build palette / songs |
+
+The overlay floats above your left wrist, and in front of you while a menu or the code is open.
+
 ### Saving on the web
 Songs you change in the browser are kept in the browser's storage (IndexedDB) and survive reloads. The song menu can download a song as a `.zip` and import a `.zip` or a single `.lua` file. Exported WAVs download.
 
