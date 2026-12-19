@@ -22,4 +22,20 @@ return {
     sun_height = -0.2, sun_color = { 0.05, 0.06, 0.12 }, sky = { 0.02, 0.025, 0.06 }, ground = { 0.01, 0.01, 0.015 },
     fog_color = { 0.5, 0.5, 0.65 }, fog_density = 0.02, fog_noise = 0.6, bloom = 0.8,
   },
+  calm = { -- clear bright noon
+    sun_height = 0.9, sun_color = { 3.2, 3.0, 2.7 }, sky = { 0.35, 0.55, 0.85 }, ground = { 0.18, 0.16, 0.12 },
+    fog_color = { 0.7, 0.78, 0.85 }, fog_density = 0.005, fog_noise = 0.3, bloom = 0.35,
+  },
+  deep = { -- the island sinks into teal water light
+    sun_height = 0.5, sun_color = { 0.8, 1.8, 2.0 }, sky = { 0.05, 0.2, 0.25 }, ground = { 0.03, 0.08, 0.08 },
+    fog_color = { 0.15, 0.45, 0.5 }, fog_density = 0.035, fog_noise = 0.8, bloom = 0.7,
+  },
+  storm = { -- grey thunderheads, heavy fog
+    sun_height = 0.35, sun_color = { 1.2, 1.2, 1.4 }, sky = { 0.18, 0.19, 0.22 }, ground = { 0.08, 0.08, 0.08 },
+    fog_color = { 0.35, 0.36, 0.4 }, fog_density = 0.04, fog_noise = 0.9, bloom = 0.5,
+  },
+  dusk = { -- violet twilight
+    sun_height = 0.04, sun_color = { 2.2, 1.0, 1.6 }, sky = { 0.16, 0.1, 0.25 }, ground = { 0.06, 0.04, 0.07 },
+    fog_color = { 0.45, 0.35, 0.55 }, fog_density = 0.015, fog_noise = 0.5, bloom = 0.7,
+  },
 }

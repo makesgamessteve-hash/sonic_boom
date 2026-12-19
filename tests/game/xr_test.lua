@@ -158,10 +158,11 @@ T.test("panel buttons, menus and the code keyboard work by laser", function()
   click("songs")
   T.eq(live.mode(), "menu")
   T.frames(1)
-  local l = menu.layout
-  aim(xr.point(l.x + l.w / 2, l.y + 3 * l.lh)) -- item 2: New song
+  local l, new = menu.layout, 1
+  while menu.items[new][1] ~= "New song" do new = new + 1 end
+  aim(xr.point(l.x + l.w / 2, l.y + (new + 1) * l.lh))
   T.frames(1)
-  aim(xr.point(l.x + l.w / 2, l.y + 3 * l.lh), { trigger = 1 })
+  aim(xr.point(l.x + l.w / 2, l.y + (new + 1) * l.lh), { trigger = 1 })
   T.frames(2)
   T.eq(require("main").song_path, "songs/song-1/song.lua")
   live.load(EMBER)

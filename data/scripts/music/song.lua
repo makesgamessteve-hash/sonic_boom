@@ -3,6 +3,7 @@
 --   song { name = "Ember", bpm = 124, sections = { { name = "intro", bars = 4 }, ... } }
 --   instrument "bass" (preset("bass", { cutoff = knob(380, 40, 4000) }))
 --   track "bass" { instrument = "bass", pattern = "d2 ~ d2 f2", sections = { "drop" } }
+--   instrument "tom" (preset("sampler", { sample = "assets/sounds/tom.wav" }))
 local presets = require("music.instruments")
 local notation = require("music.notation")
 
@@ -10,6 +11,7 @@ local S = {
   budget = 5000000, -- instructions a song file may run while loading (stops endless loops)
 }
 local per_line = {} -- knobs seen so far on each source line during the current compile
+local samples = {}  -- path -> synth sample id (or false); loaded once, the synth never frees samples
 
 -- A tunable value. The synth uses .value; machines in the world show it as a knob. It remembers
 -- its line and its position on that line, so turning it can rewrite the literal in the source.
@@ -37,6 +39,12 @@ function S.preset(name, overrides)
   for k, v in pairs(base) do def[k] = v end
   for k, v in pairs(overrides or {}) do def[k] = v end
   return def
+end
+
+-- The synth sample id of a WAV file under data/ (or the user folder), or nil when it cannot be loaded.
+function S.sample(path)
+  if samples[path] == nil then samples[path] = sb.audio.load_sample(path) or false end
+  return samples[path] or nil
 end
 
 local SAFE = { "math", "string", "table", "pairs", "ipairs", "tostring", "tonumber", "select", "type",
@@ -79,6 +87,13 @@ function S.validate(song)
     total = total + sec.bars
   end
   song.total_beats = total * song.beats_per_bar
+  for name, def in pairs(song.instruments) do
+    if type(def.sample) == "string" then -- a WAV path; "x" and c4 play it at its own pitch
+      local id = S.sample(def.sample)
+      if not id then return nil, string.format("instrument '%s': cannot load sample '%s'", name, def.sample) end
+      def.sample = id
+    end
+  end
   for _, t in ipairs(song.tracks) do
     if not song.instruments[t.instrument] then
       return nil, string.format("track '%s' uses unknown instrument '%s'", t.name, tostring(t.instrument))

@@ -7,6 +7,7 @@ local C = {
   rate = 0.8, -- how fast the world blends into a new mood, per second
   env = nil,  -- the current blended mood
   cursor = 0, -- position in the synth's note log
+  reduced = false, -- "less flashing" setting: softer note flashes, no bloom pumping
 }
 
 function C.mood_for(sec)
@@ -39,7 +40,7 @@ function C.update(dt, machines)
   for _, ev in ipairs(events) do
     local m = by_track[ev.track]
     if m then
-      m.notes, m.pulse = m.notes + 1, 1
+      m.notes, m.pulse = m.notes + 1, C.reduced and 0.3 or 1
       m.look.note(m, ev)
     end
   end
@@ -63,7 +64,7 @@ function C.update(dt, machines)
     sun_color = e.sun_color, sky = e.sky, ground = e.ground,
     fog_color = e.fog_color, fog_density = e.fog_density, fog_noise = e.fog_noise,
   })
-  sb.gfx.settings({ bloom = e.bloom + a.rms * 0.8 })
+  sb.gfx.settings({ bloom = e.bloom + (C.reduced and 0 or a.rms * 0.8) })
 end
 
 return C

@@ -11,6 +11,8 @@ local hud = require("ui.hud")
 local grid = require("ui.grid")
 local widgets = require("ui.widgets")
 local touch = require("game.touch")
+local settings = require("game.settings")
+local subtitles = require("ui.subtitles")
 
 local L = {
   aim = nil,         -- machine under the crosshair, or the one tapped on a touch screen
@@ -29,6 +31,9 @@ local L = {
     { "pool", "bass", "d ~ d f", 2 },
     { "fog", "pad", "<d,f,a> _ _ _", 3 },
     { "crystal", "pluck", "d4 f4 a4 c5" },
+    { "drum", "tom", "x ~ [x x] ~" },
+    { "gong", "gong", "x ~ ~ ~ | ~ ~ ~ ~" },
+    { "lantern", "vox", "c4 ~ eb4 ~ | g4 ~ ~ ~" },
   },
 }
 local main
@@ -37,6 +42,7 @@ local error_seen
 function L.init(m)
   main = m
   if sb.web.touch_screen then touch.enable() end
+  settings.load()
 end
 
 function L.say(msg)
@@ -204,6 +210,7 @@ function L.song_menu()
     items[#items + 1] = { "Import song (zip or lua)", function() sb.web.import_song() end }
   end
   if sb.modified(main.song_path) then items[#items + 1] = { "Revert to original", L.revert } end
+  items[#items + 1] = { "Settings", settings.open }
   menu.open("Songs  (* = changed, kept in your user folder)", items)
 end
 
@@ -240,7 +247,8 @@ end
 -- On-screen buttons for touch screens, per mode.
 local BAR = {
   play = { { "code", function() L.code() end }, { "steps", function() L.steps() end },
-           { "build", function() L.build_menu() end }, { "songs", function() L.song_menu() end } },
+           { "build", function() L.build_menu() end }, { "songs", function() L.song_menu() end },
+           { "settings", function() settings.open() end } },
   edit = { { "save", function() editor.save(); main.load_song() end }, { "undo", function() editor.key({ key = "Z", ctrl = true }) end },
            { "keys", function() sb.web.keyboard(true) end }, { "pg up", function() editor.key({ key = "PageUp" }) end },
            { "pg dn", function() editor.key({ key = "PageDown" }) end }, { "close", close_editor } },
@@ -275,6 +283,7 @@ local PLAY_KEYS = {
   Q = function() L.knob = L.knob % math.max(1, #L.knobs()) + 1 end,
   B = function() sb.input.capture_mouse(false); L.build_menu() end,
   M = function() sb.input.capture_mouse(false); L.song_menu() end,
+  O = function() sb.input.capture_mouse(false); settings.open() end,
 }
 
 -- Returns true when the event was used here (main then ignores it).
@@ -291,7 +300,7 @@ function L.event(e)
     end
     return e.type ~= "mouse_down"
   elseif mode == "menu" then
-    if e.type == "key_down" then menu.key(e) end
+    if e.type == "key_down" and not settings.capture(e) then menu.key(e) end
     return true
   elseif mode == "grid" then
     if e.type == "key_down" and e.key == "Escape" then grid.close() end
@@ -348,6 +357,7 @@ function L.update(dt)
     editor.draw(main.song_error)
   else
     if mode == "grid" then grid.draw(set_pattern) else hud.draw(L, main.song_error) end
+    subtitles.draw(world.machines, walker.pos[1], walker.pos[3], walker.yaw, dt)
     if mode == "menu" then menu.draw() end
   end
   if touch.active then

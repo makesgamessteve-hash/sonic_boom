@@ -24,6 +24,13 @@ return {
   pluck = { wave = "saw", wave2 = "tri", detune2 = 12, cutoff = 900, res = 0.3, fenv = 3, fd = 0.12,
             a = 0.001, d = 0.25, s = 0, r = 0.2, gain = 0.35, poly = 6, delay_mix = 0.35, delay_time = 0.75,
             delay_fb = 0.45, reverb = 0.3 },
+  -- Samplers play a WAV from data/: preset("sampler", { sample = "assets/sounds/my.wav" })
+  sampler = { wave = "off", filter = "off", a = 0.001, d = 0.1, s = 1, r = 0.3, gain = 0.8, poly = 4, root = 60 },
+  tom = { wave = "off", filter = "off", sample = "assets/sounds/tom.wav", a = 0.001, s = 1, r = 0.5, gain = 0.8, poly = 2, root = 60 },
+  shaker = { wave = "off", filter = "off", sample = "assets/sounds/shaker.wav", a = 0.001, s = 1, r = 0.2, gain = 0.4, poly = 2, root = 60, pan = -0.3 },
+  gong = { wave = "off", filter = "lp", cutoff = 5000, sample = "assets/sounds/gong.wav", a = 0.001, s = 1, r = 2.5, gain = 0.6, poly = 2, root = 60, reverb = 0.5 },
+  drop = { wave = "off", filter = "off", sample = "assets/sounds/drop.wav", a = 0.001, s = 1, r = 0.3, gain = 0.6, poly = 4, root = 60, delay_mix = 0.3, reverb = 0.4 },
+  vox = { wave = "off", filter = "lp", cutoff = 3000, sample = "assets/sounds/vox.wav", a = 0.05, s = 1, r = 0.6, gain = 0.5, poly = 4, root = 60, reverb = 0.5 },
   bell = { wave = "sine", wave2 = "sine", detune2 = 19, level2 = 0.4, filter = "off", a = 0.001, d = 1.2,
            s = 0, r = 1.2, gain = 0.3, poly = 6, reverb = 0.5 },
 }

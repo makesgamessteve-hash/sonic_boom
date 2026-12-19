@@ -27,7 +27,7 @@ function H.draw(live, err)
     end
   end
   if not live.touch.active then
-    sb.gfx.text(lh, h - lh - 2 * s, "Tab code  Q knob  wheel turn  B build  M songs", s, 0.6, 0.65, 0.7, 0.8)
+    sb.gfx.text(lh, h - lh - 2 * s, "Tab code  Q knob  wheel turn  B build  M songs  O settings", s, 0.6, 0.65, 0.7, 0.8)
   end
   if err then
     local line = tostring(err):match("[^\n]*")

@@ -120,7 +120,7 @@ void sb_api_core_register(void) {
     sb_script_register(NULL, funcs);
     lua_State *L = sb_script_L();
     lua_getglobal(L, "sb");
-    lua_pushliteral(L, "0.1.0");
+    lua_pushliteral(L, SB_VERSION);
     lua_setfield(L, -2, "version");
     lua_pop(L, 1);
 }

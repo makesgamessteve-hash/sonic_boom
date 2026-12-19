@@ -50,6 +50,23 @@ function M:model(name, n, h, size, fill, dx, dy, dz, yaw)
   return add_part(self, meshes[name], dx, dy, dz, yaw)
 end
 
+-- A voxel part from the model file assets/models/<name>.lua (see tools/gen_models.py for the format).
+function M:load(name, dx, dy, dz, yaw)
+  local key = "assets/models/" .. name .. ".lua"
+  local d, n = {}, 0
+  if not meshes[key] then
+    d = assert(load(assert(sb.read(key)), "@" .. key, "t", {}))() -- data only: no globals
+    for _, layer in ipairs(d.layers) do
+      n = math.max(n, #layer)
+      for _, row in ipairs(layer) do n = math.max(n, #row) end
+    end
+  end
+  return self:model(key, n, #(d.layers or {}), d.size, function(x, y, z)
+    local row = d.layers[y + 1][z + 1]
+    return row and d.legend[row:sub(x + 1, x + 1)]
+  end, dx, dy, dz, yaw)
+end
+
 -- Places part p at its offset, scaled by sx, sy, sz and raised by lift metres.
 function M:move(p, sx, sy, sz, lift)
   sb.gfx.place(p.inst, self.x + p.dx, self.y + p.dy + (lift or 0), self.z + p.dz, p.yaw, sx or 1, sy, sz)

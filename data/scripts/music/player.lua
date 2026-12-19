@@ -1,6 +1,6 @@
 -- Plays a compiled song on the synth: instruments, loops, and the section arrangement.
 -- Section changes happen sample-accurately in the synth; this module only reports them.
-local P = { song = nil, section = nil, listeners = {} }
+local P = { song = nil, section = nil, listeners = {}, volume = 1 }
 
 local function plays_in(track, sec)
   if not track.sections then return true end
@@ -16,7 +16,9 @@ function P.play(song, opts)
   local old = P.song
   P.song = song
   sb.audio.tempo(song.bpm)
-  sb.audio.master(song.master or {})
+  P.set_volume(P.volume)
+  -- seek first: pattern swaps are scheduled from the current beat, so the old position would delay them
+  if opts.restart then sb.audio.seek(0) end
   for id, t in ipairs(song.tracks) do
     t.id = id
     sb.audio.instrument(id, song.instruments[t.instrument])
@@ -32,9 +34,17 @@ function P.play(song, opts)
     sections[i] = { bars = sec.bars, tracks = ids }
   end
   sb.audio.arrangement(song.beats_per_bar, sections)
-  if opts.restart then sb.audio.seek(0) end
   P.section = nil
   P.update()
+end
+
+-- Sets the player's volume (0..1), which scales the song's master gain.
+function P.set_volume(v)
+  P.volume = v
+  local m = {}
+  for k, x in pairs(P.song and P.song.master or {}) do m[k] = x end
+  m.gain = (m.gain or 0.8) * v
+  sb.audio.master(m)
 end
 
 -- True when track plays in the current section (or no section is known yet).

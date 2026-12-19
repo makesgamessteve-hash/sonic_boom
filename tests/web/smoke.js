@@ -57,7 +57,7 @@ async function saves(page, logs) {
   await page.click('canvas');
   await page.keyboard.press('Escape');
   await page.keyboard.press('m');
-  await page.keyboard.press('2'); // New song
+  await page.keyboard.press('6'); // New song, after the five shipped songs
   const made = await until(() => logs.some((l) => l.includes('playing songs/song-1/song.lua')));
   await page.waitForTimeout(1000); // IndexedDB write
   await open(page);

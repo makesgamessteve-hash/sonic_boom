@@ -10,6 +10,7 @@ local B = {
   waves = {},
   count = 0,      -- shockwaves triggered so far
   shake = 0,      -- current camera shake strength, read by game/player.lua
+  reduced = false, -- "less flashing" setting: dim rings, no shake
 }
 
 local function ring_mesh()
@@ -48,13 +49,13 @@ function B.update(dt, px, pz)
     else
       local fade = 1 - w.t / B.duration
       sb.gfx.place(w.inst, w.x, w.y, w.z, 0, r, 1 + fade * 3, r)
-      sb.gfx.tint(w.inst, 1, 0.7, 0.4, fade * 1.5 * w.strength)
+      sb.gfx.tint(w.inst, 1, 0.7, 0.4, fade * (B.reduced and 0.2 or 1.5) * w.strength)
       -- the ring passing the listener gives the shake
       local d = math.abs(math.sqrt((px - w.x) ^ 2 + (pz - w.z) ^ 2) - r)
       if d < 2 then B.shake = math.max(B.shake, w.strength * math.max(0, 1 - r / B.reach)) end
     end
   end
-  B.shake = B.shake * math.exp(-dt * 10)
+  B.shake = B.reduced and 0 or B.shake * math.exp(-dt * 10)
 end
 
 -- Removes every ring (song reload).

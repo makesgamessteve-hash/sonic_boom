@@ -155,7 +155,7 @@ SDL_AppResult sb_app_init(int argc, char **argv) {
     if (app.args.headless) SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     /* touches stay touches: a tap must not grab the mouse or turn the camera */
     SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
-    SDL_SetAppMetadata("Sonic Boom", "0.1.0", "io.github.makesgamessteve-hash.sonic_boom");
+    SDL_SetAppMetadata("Sonic Boom", SB_VERSION, "io.github.makesgamessteve-hash.sonic_boom");
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_GAMEPAD)) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "SDL_Init: %s", SDL_GetError());
         return SDL_APP_FAILURE;

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(sonic_boom VERSION 0.1.0 LANGUAGES C)
+project(sonic_boom VERSION 1.0.0 LANGUAGES C)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -50,6 +50,7 @@ endif()
 file(GLOB_RECURSE SB_ENGINE_SOURCES CONFIGURE_DEPENDS src/*.c)
 list(REMOVE_ITEM SB_ENGINE_SOURCES ${CMAKE_SOURCE_DIR}/src/main.c)
 add_library(sb_engine STATIC ${SB_ENGINE_SOURCES})
+target_compile_definitions(sb_engine PUBLIC SB_VERSION="${PROJECT_VERSION}")
 target_include_directories(sb_engine PUBLIC src)
 target_link_libraries(sb_engine PUBLIC SDL3::SDL3 lua)
 

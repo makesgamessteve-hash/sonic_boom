@@ -1,0 +1,62 @@
+name: Release
+
+# Pushing a tag like v1.0.0 builds the game for each desktop platform and publishes the zips
+# (binary + data/ + licenses) as a GitHub release.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        include:
+          - { name: linux-x64, os: ubuntu-24.04, exe: build/sonic_boom, flags: "" }
+          - { name: win-x64, os: windows-latest, exe: build/Release/sonic_boom.exe, flags: "" }
+          - { name: macos-universal, os: macos-latest, exe: build/sonic_boom, flags: "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libgl-dev libegl-dev libgles-dev \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxtst-dev \
+            libxfixes-dev libxkbcommon-dev libasound2-dev libpulse-dev libwayland-dev wayland-protocols
+      - name: Build
+        run: |
+          cmake -B build -DCMAKE_BUILD_TYPE=Release "${{ matrix.flags }}"
+          cmake --build build --config Release --parallel
+      - name: Package
+        run: |
+          dir="sonic_boom-${GITHUB_REF_NAME}-${{ matrix.name }}"
+          mkdir "$dir"
+          cp "${{ matrix.exe }}" "$dir/"
+          cp -r "$(dirname "${{ matrix.exe }}")/data" "$dir/data"
+          cp LICENSE LICENSE-ASSETS THIRD_PARTY.md README.md "$dir/"
+          if [ "$RUNNER_OS" = Windows ]; then 7z a "$dir.zip" "$dir"; else zip -r "$dir.zip" "$dir"; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: sonic_boom-*.zip
+
+  publish:
+    name: Publish release
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" sonic_boom-*.zip --repo "$GITHUB_REPOSITORY" --title "Sonic Boom $GITHUB_REF_NAME" --generate-notes

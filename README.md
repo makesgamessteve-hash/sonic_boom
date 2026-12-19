@@ -7,11 +7,14 @@ every instrument is a machine standing in a low-resolution, realistically lit la
 machine to edit its Lua code, turn its knobs, or build new instruments, and the music keeps playing while
 you change it.
 
-> Status: early development. See [`PLAN.md`](PLAN.md) for the concept and roadmap, and
-> [`openspec/`](openspec/) for the specifications.
+**⬇ Desktop downloads (Windows, Linux, macOS):** [Releases](https://github.com/makesgamessteve-hash/sonic_boom/releases). Unzip and run `sonic_boom`; the `data/` folder next to it holds every script, song, model and sound.
+
+New here? Press **M** and load **tutorial**: the song file teaches the game while it plays (Tab shows its code).
+
+See [`PLAN.md`](PLAN.md) for the concept and [`openspec/`](openspec/) for the specifications.
 
 ## Platforms
-Windows, Linux, macOS (OpenGL 3.3), and the web (WebGL2, WebXR planned). The web version switches to
+Windows, Linux, macOS (OpenGL 3.3), and the web (WebGL2 and WebXR). The web version switches to
 touch controls on mobile devices.
 
 ## Layout
@@ -20,7 +23,7 @@ touch controls on mobile devices.
 | `src/` | C core engine (SDL3, OpenGL, Lua host) |
 | `data/` | everything the game loads at runtime: Lua scripts, songs, art, sounds. Copied next to the executable; edit it freely. |
 | `tests/` | C unit tests, Lua and game tests, web tests |
-| `tools/` | build and coverage helpers |
+| `tools/` | build and coverage helpers; generators for the shipped samples and voxel models |
 | `openspec/` | specifications and change proposals |
 
 ## Building
@@ -59,7 +62,7 @@ python3 tools/coverage.py build/coverage
 | `--user DIR` | folder for saved songs and edits (default: your user data folder) |
 
 ## Controls
-Click into the window to look around with the mouse, Escape to release it. WASD or arrow keys walk, Shift runs, Space jumps. A gamepad works too (left stick walks, right stick looks, A jumps). Edit `data/scripts/game/input.lua` to change the bindings.
+Click into the window to look around with the mouse, Escape to release it. WASD or arrow keys walk, Shift runs, Space jumps. A gamepad works too (left stick walks, right stick looks, A jumps). O opens the settings, where you can remap the keys.
 
 ### Live coding
 | Key | Action |
@@ -69,7 +72,14 @@ Click into the window to look around with the mouse, Escape to release it. WASD 
 | Q | select the next knob |
 | Tab | edit the song code at the aimed track; Ctrl+S (Cmd+S) saves and plays it, Esc closes |
 | B | build a machine in front of you |
-| M | songs: load, new, save as copy, add section, export WAV, revert |
+| M | songs: load, new, save as copy, add section, export WAV, revert, settings |
+| O | settings |
+
+### Settings and accessibility
+Volume, look speed, graphics quality, key remapping, **subtitles** (names the instruments you can hear and where they are, e.g. `[kick ^] [hat >]`, and announces sections) and **less flashing** (no camera shake, dim shockwaves, softer flashes). Settings are saved in your user folder.
+
+### Songs and content
+Shipped songs: `tutorial` (start here), `ember`, `tidepool`, `foundry`, `lanterns`. Instruments can play WAV samples (`preset("sampler", { sample = "assets/sounds/my.wav" })`), and machine looks can be built from voxel model files in `data/assets/models/` (plain Lua; see `tools/gen_models.py`).
 
 ### Touch (phones and tablets)
 Left half of the screen: a movement stick. Right half: drag to look, tap a machine to select it. The buttons along the bottom open the code, the step grid (tap steps on and off; "finer" doubles the steps), the build palette and the song menu. Knobs of the selected machine are sliders. In the code view, tap to place the cursor and press "keys" (then tap once more) for the phone keyboard. Phones use a lighter graphics setting.
